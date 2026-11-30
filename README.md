@@ -311,15 +311,3 @@ bucket_name = "cf-kefu-files"
 <img width="230" height="230" alt="alipay" src="https://github.com/user-attachments/assets/da181ba3-6416-4351-84f5-0fcf497002a0" />
 
 - This project is developed and maintained independently and released free of charge, with no feature limits and no paid tier. If it is useful to you, a voluntary contribution is welcome and helps cover hosting and maintenance costs. A contribution is not a purchase of services or a license and creates no service obligation; no invoices, custom development or priority support are provided.
-
-## 📄 License
-
-[Apache-2.0](./LICENSE) © xqdjwz
-
-- 允许商用、修改、闭源分发，并可获得贡献者的明确**专利授权**；不授予商标使用权。
-- 分发时请随附 `LICENSE` 与 `NOTICE`（二进制/安装包同理，别只把许可塞在压缩包里）。
-- 修改了本项目自带文件时，请在改动文件里标明“已修改”。
-
-<div align="center">
-  <sub>Made with Cloudflare Workers · 如果好用，记得点个 Star ⭐</sub>
-</div>
