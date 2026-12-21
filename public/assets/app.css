@@ -1457,15 +1457,59 @@ img {
   text-overflow: ellipsis;
 }
 
-/* 会话详情顶部的访客信息条 */
+/* 会话详情顶部的访客信息条：整齐的网格，标签 + 内容对齐 */
 .pane-geo {
-  padding: 8px 16px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
+  padding: 10px 16px;
   background: var(--accent-soft);
   border-bottom: 1px solid var(--line, #eef1f6);
-  word-break: break-all;
+}
+.geo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px 20px;
+  align-items: start;
+}
+.geo-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.geo-item.geo-wide {
+  grid-column: 1 / -1;
+}
+.geo-k {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--line, #e5e9f0);
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 18px;
+}
+.geo-v {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-2, #333);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.geo-warn .geo-v {
+  color: var(--accent-deep, #b93a1d);
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .geo-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+  }
+  .geo-item {
+    grid-column: 1 / -1;
+  }
 }
 
 /* 导出按钮 */

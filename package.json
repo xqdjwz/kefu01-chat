@@ -1,6 +1,6 @@
 {
   "name": "cf-kefu-chat",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "description": "在线客服聊天系统 · Cloudflare Workers + D1 + R2 · 国际版（中英双语/外贸联系/自动翻译）",
   "scripts": {

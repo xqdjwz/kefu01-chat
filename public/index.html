@@ -345,6 +345,34 @@ function showGate(message = '') {
   input.focus();
 }
 
+let chatHost = null;
+let currentAvatarUrl = '';
+let avatarTimer = null;
+
+// 客服后台换了头像后，访客这边不刷新页面也能在几秒内看到新头像
+async function syncAgentAvatar() {
+  try {
+    const r = await fetch('/api/avatar/agent/meta', { cache: 'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const url = (j && j.avatarUrl) || '/api/avatar/agent';
+    if (chatHost && url !== currentAvatarUrl) {
+      currentAvatarUrl = url;
+      if (chatHost.setPeerAvatar) chatHost.setPeerAvatar(url);
+    }
+  } catch {
+    /* 网络抖动忽略，下次再试 */
+  }
+}
+
+function startAvatarSync() {
+  clearInterval(avatarTimer);
+  avatarTimer = setInterval(syncAgentAvatar, 8000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncAgentAvatar();
+  });
+}
+
 async function onSession(data) {
   store.set(TOKEN_KEY, data.token);
   if (data.shop) document.getElementById('shop-name').textContent = data.shop;
@@ -357,15 +385,17 @@ async function onSession(data) {
   renderContactFields(data.contactMode === 'intl' ? ['email', 'whatsapp', 'telegram'] : data.contactMode === 'cn' ? ['phone', 'wechat', 'qq', 'email'] : contactKeys);
 
   host.innerHTML = '';
-  createChatHost({
+  currentAvatarUrl = data.agentAvatarUrl || '/api/avatar/agent';
+  chatHost = createChatHost({
     root: host,
     role: 'visitor',
     token: data.token,
     convId: data.conv.id,
     lang: LANG,
-    peerAvatarUrl: data.agentAvatarUrl || '',
+    peerAvatarUrl: currentAvatarUrl,
     emptyText: T('emptyChat'),
   });
+  startAvatarSync();
 
   if (data.blocked) applyBlockedUI();
 }

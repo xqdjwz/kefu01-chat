@@ -471,7 +471,7 @@ async function handleApi(request, env, url, ctx) {
     return json({
       ok: true,
       ts: now(),
-      version: 'v4.1-2026-12-21',
+      version: 'v4.2-2026-12-21',
       features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode', 'bootSplash', 'i18n', 'intlContact', 'autoTranslate', 'telegramPush'],
       ai: !!(env.AI && env.AI.run),
       storage: env.BUCKET ? 'r2+d1' : 'd1',
@@ -534,6 +534,7 @@ async function handleApi(request, env, url, ctx) {
 
   if (path === '/api/upload' && method === 'POST') return handleUpload(request, env, url, ctx);
   if (path === '/api/avatar/agent' && method === 'GET') return handleAgentAvatar(env);
+  if (path === '/api/avatar/agent/meta' && method === 'GET') return handleAgentAvatarMeta(env);
   if (path === '/api/translate/test' && method === 'POST') return handleTranslateTest(request, env);
   if (path === '/api/avatar' && method === 'POST') return handleAvatar(request, env);
   if (path === '/api/avatar/clear' && method === 'POST') return handleAvatarClear(request, env);
@@ -2397,6 +2398,14 @@ async function handleAgentAvatar(env) {
   const headers = new Headers(res.headers);
   headers.set('cache-control', 'no-cache, max-age=0');
   return new Response(res.body, { status: res.status, headers });
+}
+
+// 访客端轮询用：返回当前客服头像地址（不缓存），客服换头像后访客页面不用刷新也能自动更新
+async function handleAgentAvatarMeta(env) {
+  const s = await getSettings(env);
+  return new Response(JSON.stringify({ ok: true, avatarUrl: s.agent_avatar_key ? '/api/file/' + s.agent_avatar_key : '' }), {
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
 }
 
 async function handleTranslateTest(request, env) {
