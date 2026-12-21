@@ -364,7 +364,7 @@ Go through these in order; if all pass, the deployment is complete:
 
 | # | Check | How | What you should see |
 | --- | --- | --- | --- |
-| 1 | Health check | Open `https://YOUR-ADDRESS/api/health` | `"version":"v4.0-2026-12-21"` and `"ai":true` |
+| 1 | Health check | Open `https://YOUR-ADDRESS/api/health` | `"version":"v4.1-2026-12-21"` and `"ai":true` |
 | 2 | R2 active | Same response, `"storage"` field | `"r2+d1"` if R2 enabled, otherwise `"d1"` |
 | 3 | Visitor page | Open `/` | Chat box and welcome message appear (not stuck on "Connecting…") |
 | 4 | Agent console | Open `/agent` | Two fields: agent name + passcode |
@@ -381,7 +381,7 @@ Go through these in order; if all pass, the deployment is complete:
 
 ## 11. International / foreign-trade features setup
 
-1. **Turn on auto-translation**: `wrangler.toml` already binds `[ai] binding = "AI"`. In the console open **Settings → International / Multilingual → Auto translate (EN ⇄ ZH)** and save. English visitor messages show a Chinese translation in the agent console (with "查看原文" to view the original); your Chinese replies are shown to the English visitor in English (with "Show original").
+1. **Turn on auto-translation**: `wrangler.toml` already binds `[ai] binding = "AI"`. In the console open **Settings → International / Multilingual → Auto translate (EN ⇄ ZH)** and save. English visitor messages show a Chinese translation in the agent console (with "查看原文" to view the original); your Chinese replies are shown to the English visitor in English (with "Show original"). Since v4.1 the translation direction also follows the message itself: if a visitor types English, it is translated into Chinese for you even when their page is in Chinese, and the conversation is remembered as English so your Chinese replies are translated back. Below the switch in **Settings → Auto translate** there is a **测试翻译 (Test translation)** button plus a record of the last successful / failed translation.
 2. **English welcome / closing message**: fill in "English welcome message" and "English closing message" in the same section. If left empty, the Chinese text is used (and translated automatically when auto-translate is on).
 3. **Contact form**: choose Auto (Chinese visitors = domestic form, English visitors = international form), Domestic, or International. The international form collects Email / WhatsApp / Telegram; they appear in the conversation info bar, CSV export and push notifications.
 4. **English visitor URL**: send `https://YOUR-ADDRESS/?lang=en` to overseas customers, or simply send the main URL — English browsers switch to English automatically. `?lang=zh` forces Chinese.
@@ -433,6 +433,21 @@ Once synced, Cloudflare rebuilds and redeploys automatically. No button to press
 ---
 
 ## 14. Troubleshooting
+
+### 14.1 Auto-translate seems not working / agent avatar upload not showing
+
+**I turned on auto-translate, but everything still looks Chinese**
+
+- Visitor writes English and the agent bubble shows **Chinese with a small 「查看原文 / 查看译文」 link** → translation is working. The agent console UI itself is always Chinese. Your Chinese reply goes out to an English visitor as English (with "Show original").
+- Visitor writes English and the agent bubble shows **the original English with no 「查看原文」 link** → translation is not running. Check:
+  1. Open `https://YOUR-ADDRESS/api/health`: `"version"` should be `v4.1-2026-12-21` (or newer) and `"ai"` should be `true`.
+  2. If `"ai": false`, make sure `wrangler.toml` in your fork still has `[ai]` and `binding = "AI"` (not commented out), commit, and wait for the automatic redeploy. Also enable Workers AI once in the Cloudflare dashboard (AI → Workers AI).
+  3. In the console open **Settings → Auto translate**, click **测试翻译**. A red message shows the exact reason of the last failure (for example Workers AI not enabled or quota used up).
+  4. Make sure the auto-translate switch is ON and saved, then ask the visitor to send a new English message.
+
+**I uploaded an agent avatar but it did not change**
+
+Fixed in v4.1: the avatar appears immediately in the agent chat window and settings preview, and visitors see it after refreshing (each upload gets a new file name, so browser/CDN caches cannot serve the old picture). The browser also crops the image to a 256×256 JPG before uploading, so large phone photos work without R2. If you still run v4.0, use **Sync fork** to update.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |

@@ -123,6 +123,9 @@ const baseSettings = (env) => ({
   welcome_text_en: '',
   closing_text_en: '',
   translate_enabled: '0', // 自动翻译（需要 wrangler.toml 的 [ai] 绑定）
+  translate_last_ok_at: '0', // 最近一次翻译成功时间（后台设置里显示，方便判断翻译是否真的在工作）
+  translate_last_error: '', // 最近一次翻译失败原因（成功后清空）
+  translate_last_fail_at: '0',
   telegram_bot_token: '',
   telegram_chat_id: '',
 });
@@ -468,7 +471,7 @@ async function handleApi(request, env, url, ctx) {
     return json({
       ok: true,
       ts: now(),
-      version: 'v4.0-2026-12-21',
+      version: 'v4.1-2026-12-21',
       features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode', 'bootSplash', 'i18n', 'intlContact', 'autoTranslate', 'telegramPush'],
       ai: !!(env.AI && env.AI.run),
       storage: env.BUCKET ? 'r2+d1' : 'd1',
@@ -531,6 +534,7 @@ async function handleApi(request, env, url, ctx) {
 
   if (path === '/api/upload' && method === 'POST') return handleUpload(request, env, url, ctx);
   if (path === '/api/avatar/agent' && method === 'GET') return handleAgentAvatar(env);
+  if (path === '/api/translate/test' && method === 'POST') return handleTranslateTest(request, env);
   if (path === '/api/avatar' && method === 'POST') return handleAvatar(request, env);
   if (path === '/api/avatar/clear' && method === 'POST') return handleAvatarClear(request, env);
   if (path === '/api/sound' && method === 'POST') return handleSoundUpload(request, env);
@@ -590,22 +594,49 @@ const welcomeTextFor = async (env, s, lang) => {
 };
 
 // Cloudflare Workers AI 翻译（m2m100，支持中英互译）；没绑定 AI 或调用失败时返回空串，不影响正常聊天
-async function translateText(envOrNull, text, from, to) {
+// 语言代码先用 en/zh，失败再用 english/chinese 重试（不同账号/模型版本对语言参数写法有差异）
+async function translateTextDetailed(envOrNull, text, from, to) {
+  const ai = envOrNull && envOrNull.AI;
+  if (!ai || typeof ai.run !== 'function') {
+    return { text: '', error: '未绑定 Workers AI：wrangler.toml 缺少 [ai] 和 binding = "AI"' };
+  }
+  const src = String(text || '').trim();
+  if (!src || from === to) return { text: '', error: '' };
+  const CODE = { en: 'en', zh: 'zh' };
+  const NAME = { en: 'english', zh: 'chinese' };
+  const variants = [
+    { source_lang: CODE[from] || from, target_lang: CODE[to] || to },
+    { source_lang: NAME[from] || from, target_lang: NAME[to] || to },
+  ];
+  let lastErr = '';
+  for (const langs of variants) {
+    try {
+      const res = await ai.run('@cf/meta/m2m100-1.2b', { text: src.slice(0, 900), ...langs });
+      const out = (res && (res.translated_text || res.translation || res.response)) || '';
+      const tr = String(out).trim().slice(0, 1200);
+      if (tr && tr !== src) return { text: tr, error: '' };
+      if (tr === src) return { text: '', error: '' }; // 模型认为无需翻译
+      lastErr = '模型返回为空';
+    } catch (e) {
+      lastErr = String((e && e.message) || e);
+      console.warn('translate failed:', lastErr);
+    }
+  }
+  return { text: '', error: lastErr || '翻译失败' };
+}
+
+async function translateText(env, text, from, to) {
+  const r = await translateTextDetailed(env, text, from, to);
+  return r.text;
+}
+
+async function noteTranslate(env, ok, error = '') {
   try {
-    const ai = envOrNull && envOrNull.AI;
-    if (!ai || typeof ai.run !== 'function') return '';
-    const src = String(text || '').trim();
-    if (!src || from === to) return '';
-    const res = await ai.run('@cf/meta/m2m100-1.2b', {
-      text: src.slice(0, 900),
-      source_lang: from,
-      target_lang: to,
-    });
-    const out = (res && (res.translated_text || res.translation || res.response)) || '';
-    return String(out).trim().slice(0, 1200);
-  } catch (e) {
-    console.warn('translate failed:', String(e && e.message));
-    return '';
+    const t = now();
+    if (ok) await setSettings(env, { translate_last_ok_at: t, translate_last_error: '', translate_last_fail_at: '0' });
+    else await setSettings(env, { translate_last_error: String(error || '翻译失败').slice(0, 200), translate_last_fail_at: t });
+  } catch {
+    /* 记录失败不影响聊天 */
   }
 }
 
@@ -709,6 +740,9 @@ async function handleGetSettings(request, env) {
     closingTextEn: s.closing_text_en || '',
     translateEnabled: s.translate_enabled === '1',
     aiAvailable: !!(env.AI && typeof env.AI.run === 'function'),
+    translateLastOkAt: Number(s.translate_last_ok_at) || 0,
+    translateLastError: s.translate_last_error || '',
+    translateLastFailAt: Number(s.translate_last_fail_at) || 0,
     telegramBotToken: s.telegram_bot_token || '',
     telegramChatId: s.telegram_chat_id || '',
   });
@@ -893,6 +927,9 @@ async function handleSaveSettings(request, env) {
     closingTextEn: s.closing_text_en || '',
     translateEnabled: s.translate_enabled === '1',
     aiAvailable: !!(env.AI && typeof env.AI.run === 'function'),
+    translateLastOkAt: Number(s.translate_last_ok_at) || 0,
+    translateLastError: s.translate_last_error || '',
+    translateLastFailAt: Number(s.translate_last_fail_at) || 0,
     telegramBotToken: s.telegram_bot_token || '',
     telegramChatId: s.telegram_chat_id || '',
   });
@@ -1211,6 +1248,7 @@ function sessionPayload(conv, token, s, shop, lang = 'zh') {
     welcome: { enabled: s.welcome_enabled === '1', text: s.welcome_text },
     contactEnabled: s.contact_enabled === '1',
     contactMode: isIntlContact(s, l) ? 'intl' : 'cn',
+    agentAvatarUrl: s.agent_avatar_key ? '/api/file/' + s.agent_avatar_key : '',
   };
 }
 
@@ -1334,6 +1372,7 @@ async function handleSession(request, env) {
     welcome: { enabled: s.welcome_enabled === '1', text: s.welcome_text },
     contactEnabled: s.contact_enabled === '1',
     contactMode: isIntlContact(s, lang) ? 'intl' : 'cn',
+    agentAvatarUrl: s.agent_avatar_key ? '/api/file/' + s.agent_avatar_key : '',
   });
 }
 
@@ -2033,23 +2072,32 @@ async function handleSendMessage(request, env, url, ctx) {
   const row = await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
 
   // v4.0 自动翻译：把消息翻成对方看得懂的语言，存进 body_tr（原文 body 保持不动）
-  //  - 访客（英文界面）发的英文 → 翻成中文给客服看
-  //  - 客服发的中文 → 翻成英文给访客看（前提：该会话访客语言是英文）
+  //  - 访客发的英文（不管访客页面是中文还是英文）→ 翻成中文给客服看，并把会话语言记为 en，之后客服的回复会自动翻成英文
+  //  - 客服发的中文 → 翻成英文给英文会话的访客看
   if (type === 'text' && text && row) {
     try {
       const sTr = await getSettings(env);
-      const vLang = conv.visitor_lang === 'en' ? 'en' : 'zh';
+      const hasCJK = /[\u4e00-\u9fa5]/.test(text);
+      const hasLatin = /[A-Za-z]{2,}/.test(text);
+      let vLang = conv.visitor_lang === 'en' ? 'en' : 'zh';
+      if (ident.role === 'visitor' && !hasCJK && hasLatin) vLang = 'en';
       const from = ident.role === 'visitor' ? vLang : 'zh';
       const to = ident.role === 'visitor' ? 'zh' : vLang;
-      const hasCJK = /[\u4e00-\u9fa5]/.test(text);
-      const meaningful = hasCJK || /[A-Za-z]{2,}/.test(text);
-      const needed = from !== to && meaningful && !(from === 'en' && hasCJK) && !(from === 'zh' && !hasCJK);
+      const needed = from !== to && (hasCJK || hasLatin) && !(from === 'en' && hasCJK) && !(from === 'zh' && !hasCJK);
       if (needed && sTr.translate_enabled === '1' && env.AI) {
-        const tr = await translateText(env, text, from, to);
-        if (tr && tr !== text) {
-          await env.DB.prepare('UPDATE messages SET body_tr = ?, tr_lang = ? WHERE id = ?').bind(tr, to, id).run();
-          row.body_tr = tr;
+        const r = await translateTextDetailed(env, text, from, to);
+        if (r.text) {
+          await env.DB.prepare('UPDATE messages SET body_tr = ?, tr_lang = ? WHERE id = ?').bind(r.text, to, id).run();
+          row.body_tr = r.text;
           row.tr_lang = to;
+          await noteTranslate(env, true);
+        } else if (r.error) {
+          await noteTranslate(env, false, r.error);
+        }
+        // 访客用英文发消息但页面语言不是英文时，把会话语言记成 en，客服中文回复才会自动译成英文
+        if (ident.role === 'visitor' && vLang === 'en' && conv.visitor_lang !== 'en') {
+          conv.visitor_lang = 'en';
+          await env.DB.prepare('UPDATE conversations SET visitor_lang = ? WHERE id = ?').bind('en', convId).run();
         }
       }
     } catch (e) {
@@ -2343,5 +2391,21 @@ async function handleAgentAvatar(env) {
   const s = await getSettings(env);
   const key = s.agent_avatar_key;
   if (!key) return new Response('Not Found', { status: 404 });
-  return serveStoredFile(env, key);
+  const res = await serveStoredFile(env, key);
+  if (!res.ok) return res;
+  // /api/avatar/agent 地址固定，不能长期缓存，否则换了头像访客端一直看到旧图
+  const headers = new Headers(res.headers);
+  headers.set('cache-control', 'no-cache, max-age=0');
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function handleTranslateTest(request, env) {
+  const ident = await identify(request, env);
+  if (!ident || ident.role !== 'agent') return fail('未登录', 401, 'unauthorized');
+  const body = await safeBody(request);
+  const sample = String(body.text || 'Hello! How much is shipping to Singapore?').slice(0, 300);
+  const r = await translateTextDetailed(env, sample, 'en', 'zh');
+  if (r.text) await noteTranslate(env, true);
+  else if (r.error) await noteTranslate(env, false, r.error);
+  return json({ ok: !!r.text, translated: r.text, error: r.error || '' });
 }

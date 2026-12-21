@@ -838,6 +838,48 @@ export function createChatHost(opts) {
     return pull(true);
   }
 
+  // 头像变了（客服在设置里上传/清除头像、或访客端刷新到新头像）时，就地更新已渲染消息上的头像，不用整页刷新
+  function paintAvatar(av, url, name) {
+    av.textContent = '';
+    av.innerHTML = '';
+    if (url) {
+      const img = document.createElement('img');
+      img.className = 'avatar-img';
+      img.src = url;
+      img.alt = name || '';
+      img.onerror = () => {
+        av.textContent = (name || '?').slice(0, 1);
+      };
+      av.appendChild(img);
+    } else {
+      av.textContent = (name || '?').slice(0, 1);
+    }
+  }
+
+  function refreshAvatars() {
+    root.querySelectorAll('.msg[data-id]').forEach((wrap) => {
+      const m = messages.find((x) => String(x.id) === wrap.dataset.id);
+      if (!m) return;
+      const mine = m.sender === role;
+      const av = wrap.querySelector('.avatar-sm');
+      if (!av) return;
+      const myName = selfName || (role === 'agent' ? S.agent : S.me);
+      const otherName = m.senderName || (role === 'agent' ? S.visitor : S.agent);
+      const displayName = mine ? myName : otherName;
+      paintAvatar(av, mine ? selfAvatarUrl : peerAvatarUrl, displayName);
+    });
+  }
+
+  function setSelfAvatar(url) {
+    selfAvatarUrl = url || '';
+    refreshAvatars();
+  }
+
+  function setPeerAvatar(url) {
+    peerAvatarUrl = url || '';
+    refreshAvatars();
+  }
+
   function destroy() {
     stopPolling();
     closeMenus();
@@ -851,5 +893,5 @@ export function createChatHost(opts) {
     render(true);
   }
 
-  return { setConv, refresh, destroy };
+  return { setConv, refresh, destroy, setSelfAvatar, setPeerAvatar };
 }

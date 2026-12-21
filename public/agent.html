@@ -285,6 +285,10 @@
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </label>
           </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn-ghost" type="button" id="translate-test-btn">测试翻译</button>
+            <span class="switch-desc" id="translate-status" style="margin:0;flex:1;min-width:200px"></span>
+          </div>
         </div>
 
         <div class="kw-block">
@@ -1070,6 +1074,93 @@ function renderAvatarPreview() {
     avatarPreview.appendChild(span);
   }
   document.getElementById('avatar-clear').hidden = !agentAvatarUrl;
+  if (chat && chat.setSelfAvatar) chat.setSelfAvatar(agentAvatarUrl);
+}
+
+// 上传前先在浏览器里把头像裁成 256×256 的 JPG：小图不占空间（不开 R2 也能存进 D1），也更清晰稳定
+function shrinkAvatar(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = (img.naturalHeight - side) / 2;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        c.toBlob(
+          (blob) => {
+            URL.revokeObjectURL(url);
+            if (blob && blob.size <= 300 * 1024) {
+              resolve(new File([blob], 'avatar.jpg', { type: 'image/jpeg' }));
+            } else {
+              resolve(file);
+            }
+          },
+          'image/jpeg',
+          0.9
+        );
+      } catch {
+        URL.revokeObjectURL(url);
+        resolve(file);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+function fmtTime(ts) {
+  const d = new Date(Number(ts) || 0);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderTranslateStatus(s) {
+  const el = document.getElementById('translate-status');
+  if (!el) return;
+  if (s && s.translateLastError) {
+    el.textContent = `⚠ 最近一次自动翻译失败（${fmtTime(s.translateLastFailAt)}）：${s.translateLastError}`;
+    el.style.color = '#c0392b';
+  } else if (s && Number(s.translateLastOkAt) > 0) {
+    el.textContent = `✓ 最近一次翻译成功：${fmtTime(s.translateLastOkAt)}`;
+    el.style.color = '#1e8e5a';
+  } else {
+    el.textContent = '还没有翻译记录：开启后让访客发一句英文，或点左侧「测试翻译」。';
+    el.style.color = '';
+  }
+}
+
+const translateTestBtn = document.getElementById('translate-test-btn');
+if (translateTestBtn) {
+  translateTestBtn.addEventListener('click', async () => {
+    const el = document.getElementById('translate-status');
+    el.style.color = '';
+    el.textContent = '正在测试翻译…';
+    try {
+      const r = await api('/api/translate/test', { method: 'POST', body: JSON.stringify({}) });
+      if (r && r.ok) {
+        el.style.color = '#1e8e5a';
+        el.textContent = `✓ 翻译正常：「Hello! How much is shipping to Singapore?」→「${r.translated}」`;
+      } else {
+        el.style.color = '#c0392b';
+        el.textContent = `✗ 翻译失败：${(r && r.error) || '未知错误'}`;
+      }
+    } catch (e) {
+      el.style.color = '#c0392b';
+      el.textContent = `✗ 测试请求失败：${e.message}`;
+    }
+  });
 }
 
 document.getElementById('avatar-pick').addEventListener('click', () => avatarFile.click());
@@ -1078,11 +1169,12 @@ avatarFile.addEventListener('change', async () => {
   const f = avatarFile.files[0];
   if (!f) return;
   const fd = new FormData();
-  fd.append('file', f);
+  fd.append('file', await shrinkAvatar(f));
   try {
     const r = await api('/api/avatar', { method: 'POST', body: fd });
     agentAvatarUrl = r.avatarUrl || '';
     renderAvatarPreview();
+    if (chat && chat.setSelfAvatar) chat.setSelfAvatar(agentAvatarUrl);
     toast('头像已更新');
   } catch (e) {
     toast(e.message);
@@ -1226,6 +1318,7 @@ settingsBtn.addEventListener('click', async () => {
     document.getElementById('translate-hint').textContent = s.aiAvailable
       ? '开启后：访客的英文消息自动翻成中文给客服看，客服的中文回复自动翻成英文给访客看。当前已检测到 Workers AI 绑定，可直接开启。'
       : '开启后：访客的英文消息自动翻成中文给客服看，客服的中文回复自动翻成英文给访客看。当前未检测到 Workers AI 绑定：请在 wrangler.toml 保留 [ai] 配置并重新部署。';
+    renderTranslateStatus(s);
     document.getElementById('set-tg-token').value = s.telegramBotToken || '';
     document.getElementById('set-tg-chat').value = s.telegramChatId || '';
     document.getElementById('set-autoreply').checked = !!s.autoReplyEnabled;

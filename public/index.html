@@ -363,7 +363,7 @@ async function onSession(data) {
     token: data.token,
     convId: data.conv.id,
     lang: LANG,
-    peerAvatarUrl: '/api/avatar/agent',
+    peerAvatarUrl: data.agentAvatarUrl || '',
     emptyText: T('emptyChat'),
   });
 
