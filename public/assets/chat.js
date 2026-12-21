@@ -216,11 +216,14 @@ export function createChatHost(opts) {
     emptyText =
       role === 'agent' ? '选择左侧会话开始回复' : '有任何问题都可以在这里留言，我们会尽快回复',
     selfName = '',
-    selfAvatarUrl = '',
-    peerAvatarUrl = '',
+    selfAvatarUrl: initSelfAvatarUrl = '',
+    peerAvatarUrl: initPeerAvatarUrl = '',
     onIncoming = null,
     lang = 'zh',
   } = opts;
+  // 头像地址需要能在不刷新页面的情况下更新（setSelfAvatar / setPeerAvatar），所以用 let 保存
+  let selfAvatarUrl = initSelfAvatarUrl;
+  let peerAvatarUrl = initPeerAvatarUrl;
 
   // 英文界面（访客端英文模式）时切到英文文案；客服端默认中文
   const S = UI_TEXT[lang === 'en' ? 'en' : 'zh'];
