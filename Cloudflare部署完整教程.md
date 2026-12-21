@@ -1,9 +1,10 @@
-Cloudflare部署完整教程.md
 # 在线客服系统 · Cloudflare 免费部署完整教程
 
 > 适合：想给自己网站加一个「不用登录、能发图片、有后台」的在线客服。
 > 全程在浏览器里点，**不用装软件、不用命令行**，一台电脑 15～20 分钟能上线。
 > 前提只有一个：有一个 GitHub 账号和一个 Cloudflare 账号（都免费）。
+> 本教程对应 **v4.0 国际版**（访客端中英双语、外贸联系表单、AI 自动翻译、Telegram 推送）。
+> English version: [DEPLOY-en.md](./DEPLOY-en.md)
 
 ---
 
@@ -19,7 +20,7 @@ Cloudflare部署完整教程.md
 
 ## 目录
 
-1. [为什么用 Fork，而不是下载压缩包](#1-为什么用-fork而不是下载压缩包)
+1. [为什么用 Fork 部署（推荐）](#1-为什么用-fork-部署推荐)
 2. [你需要准备什么](#2-你需要准备什么)
 3. [六步速览（赶时间看这里）](#3-六步速览赶时间看这里)
 4. [第一步：Fork 仓库（并点 Star）](#4-第一步fork-仓库并点-star)
@@ -38,18 +39,20 @@ Cloudflare部署完整教程.md
 
 ---
 
-## 1. 为什么用 Fork，而不是下载压缩包
+## 1. 为什么用 Fork 部署（推荐）
 
-很多人习惯「下载 zip → 解压 → 新建仓库 → 拖文件上传」，这套流程有 4 个坑：
+**Fork 是什么**：把项目仓库完整复制一份到你自己的 GitHub 账号下。复制出来的仓库归你，你可以随便改（比如填自己的数据库 ID），原项目不会受影响，也不会把改动推回给作者。
 
-| 下载再上传 | Fork（推荐） |
+**为什么推荐 Fork**：
+
+| Fork 部署 | 说明 |
 |---|---|
-| 容易漏文件、目录层级传错（`src/src/index.js` 很常见） | 一键复制完整仓库，结构不会错 |
-| 以后作者更新，你得重新下载、重新覆盖 | 点 **Sync fork** 就能拉更新 |
-| 你的仓库和原项目没有关系，别人也看不到来源 | 保留 Fork 关系，来源清楚，也算给项目引流 |
-| 每次都要手动建仓库、传 2MB 文件 | 只需点一次 **Fork** |
+| 一键复制完整仓库 | 目录结构、代码、预览图原样复制，不会漏文件或放错目录 |
+| 以后更新方便 | 作者更新后，在你 fork 首页点 **Sync fork → Update branch**，Cloudflare 自动重新部署 |
+| 不用装任何软件 | 建库、改配置、导入仓库、部署全在浏览器里点，不用命令行、不用 Node.js |
+| 保留 Fork 关系 | 别人能看到项目来源，也算给项目引流 |
 
-**Fork 是什么**：把别人的仓库完整复制一份到你自己的 GitHub 账号下。复制出来的仓库归你，你可以随便改（比如填自己的数据库 ID），原项目不会受影响。
+> 你后面所有「改文件」的操作，都在**你自己名下的 fork 仓库**里完成。
 
 ---
 
@@ -71,9 +74,9 @@ Cloudflare部署完整教程.md
 ## 3. 六步速览（赶时间看这里）
 
 1. 打开项目页 → 点 **Star** → 点 **Fork**（第 4 节）
-2. Cloudflare 建一个 D1 数据库 `cf_kefu`，复制 **Database ID**（第 5 节）
-3. （推荐）开通 R2，建一个桶 `cf-kefu-files`（第 6 节）
-4. 在你 fork 的仓库里改 `wrangler.toml`：填 `database_id`，打开 R2 那三行注释（第 7 节）
+2. Cloudflare 建一个 D1 数据库 `kefu01_db`，复制 **Database ID**（第 5 节）
+3. （推荐）开通 R2，建一个桶 `kefu01-files`（第 6 节）
+4. 在你 fork 的仓库里改 `wrangler.toml`：把 `database_id` 换成你自己的，打开 R2 那三行注释（第 7 节）
 5. Cloudflare → Workers & Pages → 导入你的仓库 → 构建 `npm install`、部署 `npx wrangler deploy`（第 8 节）
 6. 打开 `/agent`，输入客服名 + 口令，完成初始化（第 9 节）
 
@@ -99,7 +102,7 @@ Cloudflare部署完整教程.md
 1. 点右上角 **Fork**
 2. 进入 "Create a new fork" 页面：
    - **Owner**：选你自己的账号
-   - **Repository name**：保持 `cf-kefu-chat` 就行（想改也可以，不影响部署）
+   - **Repository name**：保持 `kefu01-chat` 就行（想改也可以，不影响部署）
    - **Description**：可不填
    - **Copy the `main` branch only**：保持勾选
 3. 点绿色 **Create fork**
@@ -107,10 +110,10 @@ Cloudflare部署完整教程.md
 几秒后你会跳到自己的仓库：
 
 ```
-https://github.com/你的用户名/cf-kefu-chat
+https://github.com/你的用户名/kefu01-chat
 ```
 
-> **确认一下**：页面左上角显示 `你的用户名 / cf-kefu-chat`，下面有一行小字 `forked from 作者名/cf-kefu-chat`。看到这行就说明 Fork 成功了。
+> **确认一下**：页面左上角显示 `你的用户名 / kefu01-chat`，下面有一行小字 `forked from xqdjwz/kefu01-chat`。看到这行就说明 Fork 成功了。
 
 后面所有「改文件」的操作，都在**你自己这个 fork 仓库**里做。
 
@@ -123,7 +126,7 @@ D1 是 Cloudflare 的数据库，用来存会话、消息、备注、客服口�
 1. 登录 Cloudflare → 左侧菜单找到 **Storage & Databases / 存储和数据库**
 2. 点 **D1 SQL Database**
 3. 点 **Create database / 创建数据库**
-4. 名称填：`cf_kefu`
+4. 名称填：`kefu01_db`
    - 必须和 `wrangler.toml` 里的 `database_name` 一致；想换名字就两边一起改
 5. 创建完成后进入这个库的详情页，找到 **Database ID**，点复制
 
@@ -166,7 +169,7 @@ a1b2c3d4-1234-5678-9abc-def012345678
 ### 6.3 创建存储桶（Bucket）
 
 1. 点 **Create bucket / 创建存储桶**
-2. 名称填：`cf-kefu-files`
+2. 名称填：`kefu01-files`
    - **必须和 `wrangler.toml` 里的 `bucket_name` 完全一致**，大小写、横杠都不能差
    - 桶名创建后不能改，填错只能删了重建
 3. Location 选 **Automatic**（自动选最近的区域）即可
@@ -196,29 +199,31 @@ a1b2c3d4-1234-5678-9abc-def012345678
 ```toml
 [[d1_databases]]
 binding = "DB"
-database_name = "cf_kefu"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_name = "kefu01_db"
+database_id = "fb1b57cc-5b47-4439-8ca6-3ca068abb346"
 migrations_dir = "migrations"
 ```
 
-把 `database_id` 换成第 5 节复制的那串 ID：
+⚠️ 这里的 `database_id` 是作者仓库里的示例值，**不能直接用**（那是别人的数据库，你访问不到）。把它换成第 5 节你自己复制的 **Database ID**，例如：
 
 ```toml
 [[d1_databases]]
 binding = "DB"
-database_name = "cf_kefu"
+database_name = "kefu01_db"
 database_id = "a1b2c3d4-1234-5678-9abc-def012345678"
 migrations_dir = "migrations"
 ```
 
+> 第 5 节建的库名就是 `kefu01_db`，和这里的 `database_name` 保持一致，不用改。
+
 ### 7.3 打开 R2 绑定（开了 R2 才需要）
 
-如果第 6 节已经建好 `cf-kefu-files` 桶，把下面三行前面的 `#` 删掉：
+如果第 6 节已经建好 `kefu01-files` 桶，把下面三行前面的 `#` 删掉：
 
 ```toml
 # [[r2_buckets]]
 # binding = "BUCKET"
-# bucket_name = "cf-kefu-files"
+# bucket_name = "kefu01-files"
 ```
 
 改成：
@@ -226,7 +231,7 @@ migrations_dir = "migrations"
 ```toml
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "cf-kefu-files"
+bucket_name = "kefu01-files"
 ```
 
 > 没开 R2 就保持注释状态，不要删 `#`，否则部署会因为「找不到桶」失败。
@@ -251,13 +256,17 @@ binding = "ASSETS"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "cf_kefu"
+database_name = "kefu01_db"
 database_id = "你的-Database-ID"
 migrations_dir = "migrations"
 
 [[r2_buckets]]
 binding = "BUCKET"
-bucket_name = "cf-kefu-files"
+bucket_name = "kefu01-files"
+
+# 自动翻译需要这个绑定（仓库里默认已开启；账号不支持 Workers AI 时可注释掉这两行）
+[ai]
+binding = "AI"
 
 [vars]
 SHOP_NAME = "在线客服"
@@ -284,8 +293,8 @@ enabled = true
 ### 8.2 授权 GitHub，选你的 fork
 
 1. 第一次会弹出 GitHub 授权 → 点 **Connect GitHub**，同意安装 Cloudflare 的 GitHub App
-2. 授权范围建议选 **Only select repositories**，只勾选你刚 fork 的 `cf-kefu-chat`
-3. 回到 Cloudflare，在仓库列表里选中 `你的用户名/cf-kefu-chat`，分支选 `main`
+2. 授权范围建议选 **Only select repositories**，只勾选你刚 fork 的 `kefu01-chat`
+3. 回到 Cloudflare，在仓库列表里选中 `你的用户名/kefu01-chat`，分支选 `main`
 
 > 列表里如果同时出现作者的仓库和你的 fork，**一定要选你名字下面的那个**，否则你填的 database_id 不会生效。
 
@@ -344,7 +353,9 @@ https://cf-kefu-chat.你的子域.workers.dev
 | 对话结束语 | 点「结束对话」时自动发的收尾消息；可设沉默 N 分钟自动结束 |
 | 同一 IP 复用会话 | 同一个 IP 再进来接着原会话聊，不新起一条；支持合并历史重复会话 |
 | 关键词自动回复 | 在线 / 离线两套，格式 `关键词=回复内容` |
-| 消息推送 | Server酱、PushPlus、钉钉、企微、Bark 五选多 |
+| 消息推送 | Server酱、PushPlus、钉钉、企微、Bark、Telegram 六选多（外贸推荐 Telegram） |
+| 外贸 / 多语言 | 联系方式表单（国内 / 外贸 / 自动）、英文欢迎语与结束语 |
+| 自动翻译 | 开启后访客英文自动译成中文给客服看，客服中文回复自动译成英文给访客看（需 `[ai]` 绑定） |
 | 存储用量 | 看已用空间、还能发多少条、自动清理天数 |
 
 最后把访客端地址（`https://你的地址/`，**不要带 `/agent`**）发给顾客即可。
@@ -357,7 +368,7 @@ https://cf-kefu-chat.你的子域.workers.dev
 
 | # | 检查 | 怎么做 | 应该看到 |
 |---|---|---|---|
-| 1 | 健康检查 | 打开 `https://你的地址/api/health` | `"version":"v3.4-2026-11-25"` |
+| 1 | 健康检查 | 打开 `https://你的地址/api/health` | `"version":"v4.0-2026-12-21"`，且 `"ai":true` |
 | 2 | R2 是否生效 | 同上，看 `"storage"` | 开了 R2 显示 `"r2+d1"`；没开显示 `"d1"` |
 | 3 | 访客端 | 打开 `/` | 出现聊天框和欢迎语，不是「正在连接客服…」 |
 | 4 | 客服端 | 打开 `/agent` | 有「客服名称」+「客服口令」两个输入框 |
@@ -366,7 +377,9 @@ https://cf-kefu-chat.你的子域.workers.dev
 | 7 | 已读 / 撤回 | 发一条后看状态、2 分钟内撤回 | 「未读」变「已读」；撤回双方都显示提示 |
 | 8 | 结束语 | 客服点「结束对话」 | 访客端收到收尾消息，底部提示「本次会话已结束」 |
 | 9 | 同 IP 会话 | 同一浏览器清站点数据后再进 | 还是原来那条会话，不会多出一条 |
-| 10 | 推送（可选） | 配一个渠道后让访客发消息 | 手机/群里收到提醒 |
+| 10 | 推送（可选） | 配一个渠道（如 Telegram 机器人）后让访客发消息 | 手机/群里收到提醒 |
+| 11 | 英文访客端 | 打开 `/` 后切到英文，或直接打开 `/` 并加 `?lang=en` | 界面变成英文，联系方式表单显示 Email / WhatsApp / Telegram |
+| 12 | 自动翻译 | 后台设置打开「自动翻译」后，用英文访客发一句 | 客服后台显示中文译文并带「查看原文」 |
 
 ---
 
@@ -390,7 +403,7 @@ https://cf-kefu-chat.你的子域.workers.dev
 
 ## 12. 以后怎么更新到新版本
 
-因为你用的是 Fork，更新比下载党简单很多：
+因为你用的是 Fork，更新只需要同步一次仓库：
 
 1. 打开你的 fork 仓库首页
 2. 如果作者更新了，页面会出现一条提示：`This branch is X commits behind 作者名:main`
@@ -399,7 +412,8 @@ https://cf-kefu-chat.你的子域.workers.dev
 ⚠️ **注意 database_id 冲突**：如果你改过 `wrangler.toml`（填了自己的 Database ID），同步时这个文件可能提示冲突。处理原则：
 
 - **保留你自己的 `database_id` 和 `bucket_name`**，只把作者新增的其他内容合并进来
-- 如果不会解决冲突，宁可不同步 `wrangler.toml`，手动把作者的新代码文件复制过来
+- 如果不会解决冲突，就选择保留你的 `wrangler.toml`，其他文件让 GitHub 用作者的新版覆盖即可
+- 同步 v4.0 后，确认 `wrangler.toml` 里有 `[ai]` 和 `binding = "AI"` 这两行（自动翻译用；没有就手动加上，或从作者仓库复制这个文件后再改回自己的 `database_id`）
 
 同步完成后，Cloudflare 会自动重新构建部署，不用再点任何按钮。
 
@@ -411,7 +425,7 @@ https://cf-kefu-chat.你的子域.workers.dev
 
 | 现象 | 原因 | 怎么修 |
 |---|---|---|
-| `D1 未绑定` / `database_id 还是 REPLACE_WITH...` | 第 7 节没填 ID，或填错 | 改 fork 里的 `wrangler.toml`，提交后到 Worker → Deployments 点 Retry |
+| `D1 未绑定` / 提示找不到数据库 / 500 | 第 7 节没把作者的示例 `database_id` 换成自己的，或填错 | 改 fork 里的 `wrangler.toml`，提交后到 Worker → Deployments 点 Retry |
 | 构建日志 `Could not find wrangler.toml` | 根目录设置不对，或文件不在根目录 | Root directory 填 `/`；确认 `wrangler.toml` 与 `src` 并列 |
 | 构建日志 `Authentication error` / `10000` | Cloudflare 与 GitHub 授权失效 | Worker → Settings → Build → 重新连接 GitHub |
 | 部署报 `bucket not found` / `Cannot find bucket` | R2 桶名和 `bucket_name` 不一致，或桶没建/没开通 R2 | 核对第 6.3 节；没开 R2 就把 `[[r2_buckets]]` 三行重新注释掉 |
@@ -421,6 +435,7 @@ https://cf-kefu-chat.你的子域.workers.dev
 | 页面是老界面 / 按钮没有 | Cloudflare 缓存了旧静态文件 | Ctrl+F5 强刷；Cloudflare → Caching → Purge Everything |
 | 登录提示「口令不正确」 | 之前设过口令 | 按第 15.2 节重置 |
 | 发图片提示「图片过大」 | 单张超过上限 | 没开 R2 时控制在 700KB 内（前端会自动压缩）；开了 R2 可到 5MB |
+| 自动翻译开关是灰的 / 不生效 | `wrangler.toml` 没有 `[ai]` 绑定，或账号不支持 Workers AI | 加上 `[ai]` + `binding = "AI"` 重新部署；仍不行可在部署配置里去掉它，其余功能不受影响 |
 | 两个人的消息互相看不到 | 一方开了代理或缓存旧页面 | 强刷、清缓存，等 2 秒轮询 |
 
 看日志：Cloudflare → Workers & Pages → `cf-kefu-chat` → **Logs**，页面报错会实时打印在这里。
@@ -458,7 +473,7 @@ https://cf-kefu-chat.你的子域.workers.dev
 
 后台单个会话可以点 **导出** 下载 CSV（Excel/WPS 直接打开）。全量备份：
 
-1. Cloudflare → Storage & Databases → D1 → `cf_kefu`
+1. Cloudflare → Storage & Databases → D1 → `kefu01_db`
 2. 点 **Console / 控制台**，执行：
 
 ```sql

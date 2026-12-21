@@ -1,6 +1,6 @@
 /**
- * SPDX-License-Identifier: Apache-2.0
- * 版权与许可详情见项目根目录 LICENSE、NOTICE。
+ * SPDX-License-Identifier: MIT
+ * 版权与许可详情见项目根目录 LICENSE。
  */
 /**
  * 在线客服聊天 · Cloudflare Workers + D1（图片可选 R2）
@@ -70,6 +70,11 @@ const DEFAULT_KEYWORDS = [
   { k: '价格', r: '方便说下您要咨询的项目吗？我给你详细报价~' },
   { k: '多少钱', r: '方便说下您要咨询的项目吗？我给你详细报价~' },
   { k: '售后', r: '麻烦描述一下遇到的问题，最好附带截图或订单号，我这边帮你处理。' },
+  // 英文关键词（国际版默认带上，中文访客一般不会触发）
+  { k: 'hello', r: 'Hello! Welcome — how can I help you today?' },
+  { k: 'price', r: 'Sure! Which product are you interested in? I will send you a detailed quote.' },
+  { k: 'how much', r: 'Sure! Which product are you interested in? I will send you a detailed quote.' },
+  { k: 'shipping', r: 'Where should we ship to? Tell me your country and quantity, and I will check the shipping cost for you.' },
 ];
 
 const DEFAULT_OFFLINE_KEYWORDS = [
@@ -77,6 +82,8 @@ const DEFAULT_OFFLINE_KEYWORDS = [
   { k: '你好', r: '您好😊，客服暂未上线，请留下您的问题，我们看到后会联系您。' },
   { k: '价格', r: '客服暂时离线，报价信息请留言，上线后单独发给您。' },
   { k: '售后', r: '当前无客服在线，麻烦留下订单号，上线后优先处理售后。' },
+  { k: 'hello', r: 'Hi! We are offline right now. Leave your question here and we will get back to you as soon as we are back.' },
+  { k: 'price', r: 'We are offline at the moment. Leave your message with the product and quantity, and we will send you a quote once we are back.' },
 ];
 
 const baseSettings = (env) => ({
@@ -111,11 +118,21 @@ const baseSettings = (env) => ({
   bark_url: '',
   sound_repeat: '3',
   sound_key: '',
+  // v4.0 国际版
+  contact_mode: 'auto', // auto=按访客语言自动选择 | cn=手机/微信/QQ/邮箱 | intl=Email/WhatsApp/Telegram
+  welcome_text_en: '',
+  closing_text_en: '',
+  translate_enabled: '0', // 自动翻译（需要 wrangler.toml 的 [ai] 绑定）
+  telegram_bot_token: '',
+  telegram_chat_id: '',
 });
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
 
 const fail = (message, status = 400, code = 'bad_request') => json({ error: code, message }, status);
+
+// 访客端可见的报错文案：英文访客返回英文，其余返回中文
+const langMsg = (lang, zh, en) => (String(lang || '').toLowerCase().startsWith('en') ? en : zh);
 
 const now = () => Date.now();
 
@@ -232,10 +249,14 @@ const ALTERS = [
   'ALTER TABLE conversations ADD COLUMN ended_at INTEGER',
   'ALTER TABLE conversations ADD COLUMN ended_by TEXT',
   'ALTER TABLE messages ADD COLUMN auto_reply INTEGER NOT NULL DEFAULT 0',
+  // v4.0 国际版：会话记录访客语言；消息记录自动译文
+  'ALTER TABLE conversations ADD COLUMN visitor_lang TEXT',
+  'ALTER TABLE messages ADD COLUMN body_tr TEXT',
+  'ALTER TABLE messages ADD COLUMN tr_lang TEXT',
 ];
 
 // 改动了 DDL（TABLES / ALTERS / LATE_INDEXES）就把版本号加一，老库会自动补一遍
-const SCHEMA_VERSION = 'v3.5-schema-1';
+const SCHEMA_VERSION = 'v4.0-schema-1';
 
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -447,8 +468,9 @@ async function handleApi(request, env, url, ctx) {
     return json({
       ok: true,
       ts: now(),
-      version: 'v3.6-2026-12-21',
-      features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode', 'bootSplash'],
+      version: 'v4.0-2026-12-21',
+      features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode', 'bootSplash', 'i18n', 'intlContact', 'autoTranslate', 'telegramPush'],
+      ai: !!(env.AI && env.AI.run),
       storage: env.BUCKET ? 'r2+d1' : 'd1',
     });
   }
@@ -530,6 +552,63 @@ async function safeBody(request) {
   }
 }
 
+/* ---------------------------- v4.0 国际版工具 ---------------------------- */
+
+// 访客语言只区分 zh（中文）和 en（英文），其他语言统一按英文处理
+const normLang = (v) => (String(v || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
+
+// 根据「联系方式表单」设置和访客语言，决定表单显示哪一组字段
+const isIntlContact = (s, lang) => {
+  const mode = s.contact_mode || 'auto';
+  return mode === 'intl' || (mode === 'auto' && lang !== 'zh');
+};
+const contactFieldsFor = (s, lang) => (isIntlContact(s, lang) ? ['email', 'whatsapp', 'telegram'] : ['phone', 'wechat', 'qq', 'email']);
+
+// 默认店铺名/客服名在英文访客端下的替代表达（商家自定义过的名字保持原样）
+const localizeShop = (shop, lang) => (lang === 'en' && (!shop || shop === '在线客服') ? 'Online Support' : shop || '在线客服');
+const localizeAgentName = (name, lang) => (lang === 'en' && (!name || name === '客服') ? 'Support' : name || '客服');
+
+// 内置默认中英文案：商家没改过默认文案时，英文访客直接看到英文，不依赖翻译
+const DEFAULT_WELCOME_ZH = '您好！欢迎光临，请问有什么可以帮您？';
+const DEFAULT_WELCOME_EN = 'Hello! Welcome — how can I help you today?';
+const DEFAULT_CLOSING_ZH = '本次服务已结束，感谢您的咨询，祝您生活愉快！如果还有问题，随时在这里留言，我们看到会尽快回复您😊';
+const DEFAULT_CLOSING_EN = 'This conversation has ended. Thank you for contacting us! If you have any other questions, feel free to leave a message here and we will reply as soon as possible 😊';
+
+// 欢迎语：英文访客优先用英文欢迎语；默认中文欢迎语直接换内置英文；自定义中文欢迎语在开启翻译时自动翻译
+const welcomeTextFor = async (env, s, lang) => {
+  const zh = (s.welcome_text || '').trim();
+  if (lang !== 'en') return zh;
+  const en = (s.welcome_text_en || '').trim();
+  if (en) return en;
+  if (!zh) return '';
+  if (zh === DEFAULT_WELCOME_ZH) return DEFAULT_WELCOME_EN;
+  if (s.translate_enabled === '1') {
+    const tr = await translateText(env, zh, 'zh', 'en');
+    if (tr) return tr;
+  }
+  return zh;
+};
+
+// Cloudflare Workers AI 翻译（m2m100，支持中英互译）；没绑定 AI 或调用失败时返回空串，不影响正常聊天
+async function translateText(envOrNull, text, from, to) {
+  try {
+    const ai = envOrNull && envOrNull.AI;
+    if (!ai || typeof ai.run !== 'function') return '';
+    const src = String(text || '').trim();
+    if (!src || from === to) return '';
+    const res = await ai.run('@cf/meta/m2m100-1.2b', {
+      text: src.slice(0, 900),
+      source_lang: from,
+      target_lang: to,
+    });
+    const out = (res && (res.translated_text || res.translation || res.response)) || '';
+    return String(out).trim().slice(0, 1200);
+  } catch (e) {
+    console.warn('translate failed:', String(e && e.message));
+    return '';
+  }
+}
+
 const publicSettings = (s) => ({
   shopName: s.shop_name || '在线客服',
   welcomeEnabled: s.welcome_enabled === '1',
@@ -538,6 +617,8 @@ const publicSettings = (s) => ({
   agentAvatarUrl: s.agent_avatar_key ? '/api/file/' + s.agent_avatar_key : '',
   contactEnabled: s.contact_enabled === '1',
   contactPrompt: s.contact_prompt || '需要的话可以留下联系方式，方便我们主动联系您',
+  contactMode: s.contact_mode || 'auto',
+  translateEnabled: s.translate_enabled === '1',
 });
 
 /* --------------------------------- 登录 --------------------------------- */
@@ -623,6 +704,13 @@ async function handleGetSettings(request, env) {
     barkUrl: s.bark_url || '',
     soundRepeat: Number(s.sound_repeat) || 3,
     soundUrl: s.sound_key ? '/api/file/' + s.sound_key : '',
+    contactMode: s.contact_mode || 'auto',
+    welcomeTextEn: s.welcome_text_en || '',
+    closingTextEn: s.closing_text_en || '',
+    translateEnabled: s.translate_enabled === '1',
+    aiAvailable: !!(env.AI && typeof env.AI.run === 'function'),
+    telegramBotToken: s.telegram_bot_token || '',
+    telegramChatId: s.telegram_chat_id || '',
   });
 }
 
@@ -685,6 +773,24 @@ async function handleSaveSettings(request, env) {
   if (body.offlineReplyEnabled !== undefined) patch.offline_reply_enabled = body.offlineReplyEnabled ? '1' : '0';
   if (body.soundEnabled !== undefined) patch.sound_enabled = body.soundEnabled ? '1' : '0';
   if (body.contactEnabled !== undefined) patch.contact_enabled = body.contactEnabled ? '1' : '0';
+  if (body.contactMode !== undefined) {
+    const v = String(body.contactMode);
+    if (!['auto', 'cn', 'intl'].includes(v)) return fail('联系方式表单设置不正确', 400, 'bad_contact_mode');
+    patch.contact_mode = v;
+  }
+  if (body.welcomeTextEn !== undefined) patch.welcome_text_en = String(body.welcomeTextEn).slice(0, 500);
+  if (body.closingTextEn !== undefined) patch.closing_text_en = String(body.closingTextEn).slice(0, 500);
+  if (body.translateEnabled !== undefined) patch.translate_enabled = body.translateEnabled ? '1' : '0';
+  if (body.telegramBotToken !== undefined) {
+    const v = String(body.telegramBotToken).trim().slice(0, 120);
+    if (v && !/^\d{5,}:[A-Za-z0-9_-]{20,}$/.test(v)) return fail('Telegram Bot Token 格式不对（应形如 123456:ABC...）', 400, 'bad_tg_token');
+    patch.telegram_bot_token = v;
+  }
+  if (body.telegramChatId !== undefined) {
+    const v = String(body.telegramChatId).trim().slice(0, 64);
+    if (v && !/^-?[A-Za-z0-9_@-]{1,64}$/.test(v)) return fail('Telegram Chat ID 格式不对（数字 ID 或 @频道名）', 400, 'bad_tg_chat');
+    patch.telegram_chat_id = v;
+  }
   if (body.wechatPushEnabled !== undefined) patch.wechat_push_enabled = body.wechatPushEnabled ? '1' : '0';
   if (body.wechatSendKey !== undefined) {
     const v = String(body.wechatSendKey).trim().slice(0, 60);
@@ -782,6 +888,13 @@ async function handleSaveSettings(request, env) {
     barkUrl: s.bark_url || '',
     soundRepeat: Number(s.sound_repeat) || 3,
     soundUrl: s.sound_key ? '/api/file/' + s.sound_key : '',
+    contactMode: s.contact_mode || 'auto',
+    welcomeTextEn: s.welcome_text_en || '',
+    closingTextEn: s.closing_text_en || '',
+    translateEnabled: s.translate_enabled === '1',
+    aiAvailable: !!(env.AI && typeof env.AI.run === 'function'),
+    telegramBotToken: s.telegram_bot_token || '',
+    telegramChatId: s.telegram_chat_id || '',
   });
 }
 
@@ -1022,10 +1135,11 @@ function geoOf(request, body) {
 
 /* 访客入站：同一个 IP 默认复用已有会话，不再新起一条 */
 
-async function touchConv(env, conv, geo, name) {
+async function touchConv(env, conv, geo, name, lang) {
   const t = now();
   const patch = { visitor_seen_at: t };
   if (name && name !== conv.visitor_name) patch.visitor_name = name;
+  if (lang && lang !== (conv.visitor_lang || 'zh')) patch.visitor_lang = lang;
   if (!conv.geo_ip && geo.ip) patch.geo_ip = geo.ip;
   if (!conv.geo_location && geo.location) patch.geo_location = geo.location;
   const keepReferer = conv.geo_referer && !conv.geo_referer.includes('localhost');
@@ -1074,9 +1188,11 @@ async function findReusableConv(env, geo, s) {
   return null;
 }
 
-function sessionPayload(conv, token, s, shop) {
+function sessionPayload(conv, token, s, shop, lang = 'zh') {
+  const l = lang === 'en' ? 'en' : 'zh';
   return {
     token,
+    lang: l,
     conv: {
       id: conv.id,
       name: conv.visitor_name || '访客',
@@ -1091,9 +1207,10 @@ function sessionPayload(conv, token, s, shop) {
       endedAt: conv.ended_at || 0,
     },
     blocked: !!conv.blocked,
-    shop,
+    shop: localizeShop(shop, l),
     welcome: { enabled: s.welcome_enabled === '1', text: s.welcome_text },
     contactEnabled: s.contact_enabled === '1',
+    contactMode: isIntlContact(s, l) ? 'intl' : 'cn',
   };
 }
 
@@ -1131,6 +1248,7 @@ async function handleSession(request, env) {
   const name = (typeof body.name === 'string' ? body.name : '').trim().slice(0, 24);
 
   const s = await getSettings(env);
+  const lang = body.lang ? normLang(body.lang) : 'zh';
   const shop = s.shop_name || '在线客服';
   const geo = geoOf(request, body);
 
@@ -1158,9 +1276,9 @@ async function handleSession(request, env) {
   }
 
   if (conv) {
-    await touchConv(env, conv, geo, name);
+    await touchConv(env, conv, geo, name, lang);
     await linkToken(env, token, conv.id);
-    return json(sessionPayload(conv, token, s, shop));
+    return json(sessionPayload(conv, token, s, shop, lang));
   }
 
   const newToken = token || uid(40);
@@ -1168,34 +1286,35 @@ async function handleSession(request, env) {
   // 没有匹配的 token 时：同一 IP 已有会话就直接并进去，不新建
   const reused = s.merge_same_ip === '1' ? await findReusableConv(env, geo, s) : null;
   if (reused) {
-    await touchConv(env, reused, geo, name);
+    await touchConv(env, reused, geo, name, lang);
     await linkToken(env, newToken, reused.id);
-    return json(sessionPayload(reused, newToken, s, shop));
+    return json(sessionPayload(reused, newToken, s, shop, lang));
   }
 
   const id = uid(16);
   const t = now();
-  const visitorName = name || '访客';
+  const visitorName = name || (lang === 'en' ? 'Visitor' : '访客');
 
   await env.DB.prepare(
-    'INSERT INTO conversations (id, visitor_token, visitor_name, created_at, updated_at, visitor_seen_at, geo_ip, geo_location, geo_referer, geo_device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO conversations (id, visitor_token, visitor_name, created_at, updated_at, visitor_seen_at, geo_ip, geo_location, geo_referer, geo_device, visitor_lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   )
-    .bind(id, newToken, visitorName, t, t, t, geo.ip || null, geo.location || null, geo.referer || null, geo.device || null)
+    .bind(id, newToken, visitorName, t, t, t, geo.ip || null, geo.location || null, geo.referer || null, geo.device || null, lang)
     .run();
 
   await linkToken(env, newToken, id);
 
-  // 自动欢迎语：只在新会话时发一条
+  // 自动欢迎语：只在新会话时发一条（英文访客优先用英文欢迎语）
   let preview = '';
-  if (s.welcome_enabled === '1' && (s.welcome_text || '').trim()) {
+  const welcomeText = await welcomeTextFor(env, s, lang);
+  if (s.welcome_enabled === '1' && welcomeText) {
     try {
       await env.DB.prepare(
         `INSERT INTO messages (conv_id, sender, sender_name, type, body, created_at, updated_at)
          VALUES (?, 'agent', ?, 'text', ?, ?, ?)`
       )
-        .bind(id, s.welcome_from || '客服', s.welcome_text.trim().slice(0, 500), t, t)
+        .bind(id, localizeAgentName(s.welcome_from || '客服', lang), welcomeText.slice(0, 500), t, t)
         .run();
-      preview = `客服: ${s.welcome_text.trim().slice(0, 40)}`;
+      preview = `客服: ${welcomeText.slice(0, 40)}`;
       await env.DB.prepare(
         'UPDATE conversations SET last_message_at = ?, last_preview = ?, updated_at = ? WHERE id = ?'
       )
@@ -1210,9 +1329,11 @@ async function handleSession(request, env) {
     token: newToken,
     conv: { id, name: visitorName, visitorName, remark: '', preview, lastMessageAt: t, createdAt: t, unread: 0, device: geo.device || '', blocked: false, endedAt: 0 },
     blocked: false,
-    shop,
+    lang,
+    shop: localizeShop(shop, lang),
     welcome: { enabled: s.welcome_enabled === '1', text: s.welcome_text },
     contactEnabled: s.contact_enabled === '1',
+    contactMode: isIntlContact(s, lang) ? 'intl' : 'cn',
   });
 }
 
@@ -1278,10 +1399,20 @@ async function endConversation(env, convId, opts = {}) {
   if (!conv) return { message: null, endedAt: 0 };
 
   const t = now();
-  const text = String(opts.text !== undefined ? opts.text : s.closing_text || '')
+  const vLang = conv.visitor_lang === 'en' ? 'en' : 'zh';
+  let text = String(opts.text !== undefined ? opts.text : s.closing_text || '')
     .trim()
     .slice(0, 500);
-  const sender = (opts.sender || s.welcome_from || '客服').slice(0, 16);
+  if (opts.text === undefined && vLang === 'en') {
+    const enText = String(s.closing_text_en || '').trim();
+    if (enText) text = enText.slice(0, 500);
+    else if (text === DEFAULT_CLOSING_ZH) text = DEFAULT_CLOSING_EN;
+    else if (text && s.translate_enabled === '1') {
+      const tr = await translateText(env, text, 'zh', 'en');
+      if (tr) text = tr.slice(0, 500);
+    }
+  }
+  const sender = (opts.sender || localizeAgentName(s.welcome_from || '客服', vLang)).slice(0, 16);
   let message = null;
 
   // 已经结束过就不再重复发结束语
@@ -1493,6 +1624,8 @@ const mapMessage = (row) => ({
   fileSize: row.file_size || 0,
   status: row.status || 'active',
   autoReply: !!row.auto_reply,
+  bodyTr: row.body_tr || '',
+  trLang: row.tr_lang || '',
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   readAt: row.read_at || 0,
@@ -1615,6 +1748,8 @@ async function pushWeChat(env, conv, text) {
         c.wechat && '微信 ' + c.wechat,
         c.qq && 'QQ ' + c.qq,
         c.email && '邮箱 ' + c.email,
+        c.whatsapp && 'WhatsApp ' + c.whatsapp,
+        c.telegram && 'Telegram ' + c.telegram,
       ]
         .filter(Boolean)
         .join(' / ')
@@ -1688,6 +1823,19 @@ async function pushWeChat(env, conv, text) {
     jobs.push(fetch(url));
   }
 
+  // ⑥ Telegram 机器人（外贸常用）
+  const tgToken = String(s.telegram_bot_token || '').trim();
+  const tgChat = String(s.telegram_chat_id || '').trim();
+  if (tgToken && tgChat) {
+    jobs.push(
+      fetch(`https://api.telegram.org/bot${encodeURIComponent(tgToken)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: tgChat, text: plain, disable_web_page_preview: true }),
+      })
+    );
+  }
+
   if (!jobs.length) return;
 
   await Promise.all(
@@ -1723,13 +1871,19 @@ async function handleContact(request, env) {
   const phone = String(body.phone || '').trim().slice(0, 20);
   const wechat = String(body.wechat || '').trim().slice(0, 40);
   const qq = String(body.qq || '').trim().slice(0, 20);
-  const email = String(body.email || '').trim().slice(0, 60);
+  const email = String(body.email || '').trim().slice(0, 120);
+  const whatsapp = String(body.whatsapp || '').trim().slice(0, 60);
+  const telegram = String(body.telegram || '').trim().slice(0, 60);
 
-  if (!phone && !wechat && !qq && !email) return fail('请至少填写一项联系方式', 400, 'empty_contact');
-  if (phone && !/^[0-9+\-\s]{6,20}$/.test(phone)) return fail('手机号格式不太对', 400, 'invalid_phone');
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return fail('邮箱格式不太对', 400, 'invalid_email');
+  if (!phone && !wechat && !qq && !email && !whatsapp && !telegram) {
+    return fail(langMsg(body.lang, '请至少填写一项联系方式', 'Please fill in at least one contact method'), 400, 'empty_contact');
+  }
+  if (phone && !/^[0-9+\-\s]{6,20}$/.test(phone)) return fail(langMsg(body.lang, '手机号格式不太对', 'Phone number format looks wrong'), 400, 'invalid_phone');
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return fail(langMsg(body.lang, '邮箱格式不太对', 'Email format looks wrong'), 400, 'invalid_email');
+  }
 
-  const contact = { phone, wechat, qq, email, at: now() };
+  const contact = { phone, wechat, qq, email, whatsapp, telegram, at: now() };
   await env.DB.prepare('UPDATE conversations SET contact = ?, updated_at = ? WHERE id = ?')
     .bind(JSON.stringify(contact), now(), ident.convId)
     .run();
@@ -1779,6 +1933,8 @@ async function handleExport(request, env, url) {
           contact.wechat && '微信:' + contact.wechat,
           contact.qq && 'QQ:' + contact.qq,
           contact.email && '邮箱:' + contact.email,
+          contact.whatsapp && 'WhatsApp:' + contact.whatsapp,
+          contact.telegram && 'Telegram:' + contact.telegram,
         ]
           .filter(Boolean)
           .join(' / ')
@@ -1876,6 +2032,31 @@ async function handleSendMessage(request, env, url, ctx) {
   const id = Number(res.meta && res.meta.last_row_id) || 0;
   const row = await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
 
+  // v4.0 自动翻译：把消息翻成对方看得懂的语言，存进 body_tr（原文 body 保持不动）
+  //  - 访客（英文界面）发的英文 → 翻成中文给客服看
+  //  - 客服发的中文 → 翻成英文给访客看（前提：该会话访客语言是英文）
+  if (type === 'text' && text && row) {
+    try {
+      const sTr = await getSettings(env);
+      const vLang = conv.visitor_lang === 'en' ? 'en' : 'zh';
+      const from = ident.role === 'visitor' ? vLang : 'zh';
+      const to = ident.role === 'visitor' ? 'zh' : vLang;
+      const hasCJK = /[\u4e00-\u9fa5]/.test(text);
+      const meaningful = hasCJK || /[A-Za-z]{2,}/.test(text);
+      const needed = from !== to && meaningful && !(from === 'en' && hasCJK) && !(from === 'zh' && !hasCJK);
+      if (needed && sTr.translate_enabled === '1' && env.AI) {
+        const tr = await translateText(env, text, from, to);
+        if (tr && tr !== text) {
+          await env.DB.prepare('UPDATE messages SET body_tr = ?, tr_lang = ? WHERE id = ?').bind(tr, to, id).run();
+          row.body_tr = tr;
+          row.tr_lang = to;
+        }
+      }
+    } catch (e) {
+      console.warn('auto translate:', String(e && e.message));
+    }
+  }
+
   await env.DB.prepare(
     'UPDATE conversations SET last_message_at = ?, last_preview = ?, updated_at = ? WHERE id = ?'
   )
@@ -1894,11 +2075,18 @@ async function handleSendMessage(request, env, url, ctx) {
       if (hit && hit.r) {
         try {
           const t2 = now();
+          const vLang = conv.visitor_lang === 'en' ? 'en' : 'zh';
+          let replyText = hit.r;
+          // 英文访客 + 自动翻译：中文关键词回复先翻成英文再发出去
+          if (vLang === 'en' && /[\u4e00-\u9fa5]/.test(replyText) && s2.translate_enabled === '1' && env.AI) {
+            const tr = await translateText(env, replyText, 'zh', 'en');
+            if (tr) replyText = tr;
+          }
           const ins = await env.DB.prepare(
             `INSERT INTO messages (conv_id, sender, sender_name, type, body, created_at, updated_at, auto_reply)
              VALUES (?, 'agent', ?, 'text', ?, ?, ?, 1)`
           )
-            .bind(convId, s2.welcome_from || '客服', hit.r, t2, t2)
+            .bind(convId, localizeAgentName(s2.welcome_from || '客服', vLang), replyText, t2, t2)
             .run();
           const rid = Number(ins.meta && ins.meta.last_row_id) || 0;
           const row2 = await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(rid).first();
@@ -1906,7 +2094,7 @@ async function handleSendMessage(request, env, url, ctx) {
           await env.DB.prepare(
             'UPDATE conversations SET last_message_at = ?, last_preview = ?, updated_at = ? WHERE id = ?'
           )
-            .bind(t2, `客服: ${hit.r.slice(0, 40)}`, t2, convId)
+            .bind(t2, `客服: ${replyText.slice(0, 40)}`, t2, convId)
             .run();
         } catch (e) {
           console.error('auto reply failed', e);
@@ -1943,7 +2131,7 @@ async function handleMessageAction(request, env, id, action) {
   if (t - msg.created_at > windowSec * 1000) return fail(`超过 ${windowSec} 秒，无法撤回`, 400, 'recall_expired');
 
   await env.DB.prepare(
-    `UPDATE messages SET status = 'recalled', body = '', file_key = NULL, updated_at = ? WHERE id = ?`
+    `UPDATE messages SET status = 'recalled', body = '', body_tr = NULL, tr_lang = NULL, file_key = NULL, updated_at = ? WHERE id = ?`
   )
     .bind(t, id)
     .run();

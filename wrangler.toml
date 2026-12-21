@@ -15,6 +15,11 @@ database_name = "kefu01_db"
 database_id = "fb1b57cc-5b47-4439-8ca6-3ca068abb346"
 migrations_dir = "migrations"
 
+# 可选：自动翻译（v4.0 国际版）。Cloudflare Workers AI 有免费额度，绑定后后台可开启「自动翻译（英⇄中）」。
+# 如果账号暂时不支持 Workers AI，把下面两行注释掉也能正常部署，只是「自动翻译」开关不生效。
+[ai]
+binding = "AI"
+
 # 可选：如果以后想用 R2 存图片，取消下面三行注释即可（代码会自动优先用 R2）
 # [[r2_buckets]]
 # binding = "BUCKET"

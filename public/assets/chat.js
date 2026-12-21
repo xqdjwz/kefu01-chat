@@ -1,6 +1,6 @@
 /**
- * SPDX-License-Identifier: Apache-2.0
- * 版权与许可详情见项目根目录 LICENSE、NOTICE。
+ * SPDX-License-Identifier: MIT
+ * 版权与许可详情见项目根目录 LICENSE。
  */
 /**
  * 聊天核心：消息渲染 + 输入框 + 表情面板 + 图片 + 轮询同步 + 撤回/删除/已读
@@ -24,6 +24,79 @@ const EMOJI_LIST = [
   '❤️','💔','💗','💖','🌹','🎉','🎁','🌟','⭐','🌈','☀️','🌙','☕','🍰','🍜','🍎',
 ];
 
+/* ------------------------------ 界面文案（中 / 英） ------------------------------ */
+// 客服端固定用中文；访客端由 index.html 按浏览器语言传入 lang='zh' | 'en'
+const UI_TEXT = {
+  zh: {
+    today: '今天',
+    yesterday: '昨天',
+    daysAgo: (n) => `${n} 天前`,
+    monthDay: (m, d) => `${m} 月 ${d} 日`,
+    recalledMine: '你撤回了一条消息',
+    recalledOther: (name) => `${name}撤回了一条消息`,
+    me: '我',
+    agent: '客服',
+    visitor: '访客',
+    autoReply: '自动回复',
+    read: '已读',
+    unread: '未读',
+    msgActions: '消息操作',
+    recall: '撤回',
+    del: '删除',
+    recallConfirm: '撤回后双方都看不到这条消息，确定撤回？',
+    recalledToast: '已撤回',
+    endedTitle: '本次会话已结束',
+    endedVisitor: '直接发消息即可重新开始',
+    endedAgent: '对方再发消息会自动重新开始',
+    phInput: '输入消息，Enter 发送',
+    phPick: '发送图片',
+    phEmoji: '表情',
+    phSend: '发送',
+    reqFail: (s) => `请求失败（${s}）`,
+    uploadFail: '图片上传失败',
+    chooseImage: '请选择图片文件',
+    uploading: '上传中…',
+    chatImage: '聊天图片',
+    showOriginal: '查看原文',
+    showTranslation: '查看译文',
+    trTag: '自动翻译',
+  },
+  en: {
+    today: 'Today',
+    yesterday: 'Yesterday',
+    daysAgo: (n) => `${n} days ago`,
+    monthDay: (m, d) => new Date(2020, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    recalledMine: 'You recalled a message',
+    recalledOther: (name) => `${name} recalled a message`,
+    me: 'Me',
+    agent: 'Support',
+    visitor: 'Visitor',
+    autoReply: 'Auto reply',
+    read: 'Read',
+    unread: 'Unread',
+    msgActions: 'Message actions',
+    recall: 'Recall',
+    del: 'Delete',
+    recallConfirm: 'Both sides will no longer see this message. Recall it?',
+    recalledToast: 'Recalled',
+    endedTitle: 'This conversation has ended',
+    endedVisitor: 'Send a message to start again',
+    endedAgent: 'It restarts automatically when the other side replies',
+    phInput: 'Type a message…',
+    phPick: 'Send image',
+    phEmoji: 'Emoji',
+    phSend: 'Send',
+    reqFail: (s) => `Request failed (${s})`,
+    uploadFail: 'Image upload failed',
+    chooseImage: 'Please choose an image file',
+    uploading: 'Uploading…',
+    chatImage: 'Chat image',
+    showOriginal: 'Show original',
+    showTranslation: 'Show translation',
+    trTag: 'Auto-translated',
+  },
+};
+
 const pad2 = (n) => String(n).padStart(2, '0');
 
 // 前台可见时 2 秒同步一次；切到后台降频到 8 秒（不停摆，回来立刻补拉）
@@ -35,17 +108,17 @@ function dayKey(ts) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-function dayLabel(ts) {
+function dayLabel(ts, S) {
   const d = new Date(ts);
   const today = new Date();
   const diff = Math.round(
     (new Date(today.getFullYear(), today.getMonth(), today.getDate()) -
       new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000
   );
-  if (diff === 0) return '今天';
-  if (diff === 1) return '昨天';
-  if (diff > 1 && diff < 7) return `${diff} 天前`;
-  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+  if (diff === 0) return S.today;
+  if (diff === 1) return S.yesterday;
+  if (diff > 1 && diff < 7) return S.daysAgo(diff);
+  return S.monthDay(d.getMonth() + 1, d.getDate());
 }
 
 const clockTime = (ts) => {
@@ -146,7 +219,13 @@ export function createChatHost(opts) {
     selfAvatarUrl = '',
     peerAvatarUrl = '',
     onIncoming = null,
+    lang = 'zh',
   } = opts;
+
+  // 英文界面（访客端英文模式）时切到英文文案；客服端默认中文
+  const S = UI_TEXT[lang === 'en' ? 'en' : 'zh'];
+  // 记录哪些消息当前显示「原文」（默认显示译文）
+  const showOriginalSet = new Set();
 
   let convId = opts.convId || null;
   let messages = [];
@@ -164,12 +243,12 @@ export function createChatHost(opts) {
     <div class="composer">
       <div class="emoji-panel" hidden></div>
       <div class="composer-inner">
-        <button class="icon-btn" type="button" data-act="pick" title="发送图片" aria-label="发送图片">${ICONS.image}</button>
-        <button class="icon-btn" type="button" data-act="emoji" title="表情" aria-label="表情">${ICONS.emoji}</button>
+        <button class="icon-btn" type="button" data-act="pick" title="${S.phPick}" aria-label="${S.phPick}">${ICONS.image}</button>
+        <button class="icon-btn" type="button" data-act="emoji" title="${S.phEmoji}" aria-label="${S.phEmoji}">${ICONS.emoji}</button>
         <div class="composer-field">
-          <textarea rows="1" placeholder="输入消息，Enter 发送" aria-label="消息输入框" maxlength="1000"></textarea>
+          <textarea rows="1" placeholder="${S.phInput}" aria-label="${S.phInput}" maxlength="1000"></textarea>
         </div>
-        <button class="send-btn" type="button" data-act="send" title="发送" aria-label="发送" disabled>${ICONS.send}</button>
+        <button class="send-btn" type="button" data-act="send" title="${S.phSend}" aria-label="${S.phSend}" disabled>${ICONS.send}</button>
         <input type="file" accept="image/*" hidden>
       </div>
     </div>
@@ -199,7 +278,7 @@ export function createChatHost(opts) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = new Error(data.message || `请求失败（${res.status}）`);
+      const err = new Error(data.message || S.reqFail(res.status));
       err.status = res.status;
       throw err;
     }
@@ -217,7 +296,7 @@ export function createChatHost(opts) {
       body: fd,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || '图片上传失败');
+    if (!res.ok) throw new Error(data.message || S.uploadFail);
     return data;
   }
 
@@ -239,7 +318,7 @@ export function createChatHost(opts) {
     if (m.status === 'recalled') {
       const line = document.createElement('div');
       line.className = 'sys-line';
-      line.textContent = mine ? '你撤回了一条消息' : `${m.senderName || '对方'}撤回了一条消息`;
+      line.textContent = mine ? S.recalledMine : S.recalledOther(m.senderName || (lang === 'en' ? 'The other party' : '对方'));
       line.dataset.id = m.id;
       return line;
     }
@@ -248,8 +327,8 @@ export function createChatHost(opts) {
     wrap.className = `msg ${mine ? 'me' : 'other'}`;
     wrap.dataset.id = m.id;
 
-    const myName = selfName || (role === 'agent' ? '客服' : '我');
-    const otherName = m.senderName || (role === 'agent' ? '访客' : '客服');
+    const myName = selfName || (role === 'agent' ? S.agent : S.me);
+    const otherName = m.senderName || (role === 'agent' ? S.visitor : S.agent);
     const displayName = mine ? myName : otherName;
     const avatarUrl = mine ? selfAvatarUrl : peerAvatarUrl;
 
@@ -287,7 +366,7 @@ export function createChatHost(opts) {
     if (m.type === 'image' && m.fileKey) {
       const img = document.createElement('img');
       img.src = `/api/file/${m.fileKey}`;
-      img.alt = '聊天图片';
+      img.alt = S.chatImage;
       img.loading = 'lazy';
       img.addEventListener('click', () => openLightbox(img.src));
       img.addEventListener('load', () => {
@@ -301,15 +380,35 @@ export function createChatHost(opts) {
         bubble.appendChild(cap);
       }
     } else {
-      bubble.textContent = m.body || '';
+      // 对方发来的消息如果有自动译文（m.bodyTr），默认显示译文；点「查看原文」可切回原消息
+      const hasTr = !mine && m.type === 'text' && m.bodyTr && m.bodyTr !== m.body;
+      const viewingOriginal = !hasTr || showOriginalSet.has(m.id);
+      bubble.textContent = viewingOriginal ? m.body || '' : m.bodyTr;
+      if (hasTr) {
+        bubble.dataset.translated = viewingOriginal ? '0' : '1';
+      }
     }
 
     main.appendChild(bubble);
 
+    if (m.type === 'text' && !mine && m.bodyTr && m.bodyTr !== m.body) {
+      const trBtn = document.createElement('button');
+      trBtn.type = 'button';
+      trBtn.className = 'tr-toggle';
+      trBtn.textContent = showOriginalSet.has(m.id) ? S.showTranslation : S.showOriginal;
+      trBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (showOriginalSet.has(m.id)) showOriginalSet.delete(m.id);
+        else showOriginalSet.add(m.id);
+        render(true);
+      });
+      main.appendChild(trBtn);
+    }
+
     if (m.autoReply) {
       const tag = document.createElement('div');
       tag.className = 'msg-tag';
-      tag.textContent = '自动回复';
+      tag.textContent = S.autoReply;
       main.appendChild(tag);
     }
 
@@ -322,7 +421,7 @@ export function createChatHost(opts) {
     if (mine) {
       const state = document.createElement('span');
       state.className = 'state-pill ' + (m.readAt ? 'read' : 'unread');
-      state.innerHTML = m.readAt ? `${ICONS.check}<span>已读</span>` : '<span>未读</span>';
+      state.innerHTML = m.readAt ? `${ICONS.check}<span>${S.read}</span>` : `<span>${S.unread}</span>`;
       meta.appendChild(state);
     }
     const actions = document.createElement('div');
@@ -330,7 +429,7 @@ export function createChatHost(opts) {
     const dots = document.createElement('button');
     dots.type = 'button';
     dots.className = 'btn-dots';
-    dots.setAttribute('aria-label', '消息操作');
+    dots.setAttribute('aria-label', S.msgActions);
     dots.innerHTML = ICONS.more;
     dots.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -356,16 +455,16 @@ export function createChatHost(opts) {
     if (canRecall) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = '撤回';
+      b.textContent = S.recall;
       b.addEventListener('click', async (e) => {
         e.stopPropagation();
         closeMenus();
-        if (!confirm('撤回后双方都看不到这条消息，确定撤回？')) return;
+        if (!confirm(S.recallConfirm)) return;
         try {
           await api(`/api/messages/${m.id}/recall`, { method: 'POST' });
-          patchLocal(m.id, { status: 'recalled', body: '', fileKey: '', updatedAt: Date.now() });
+          patchLocal(m.id, { status: 'recalled', body: '', bodyTr: '', fileKey: '', updatedAt: Date.now() });
           render(true);
-          toast('已撤回');
+          toast(S.recalledToast);
         } catch (err) {
           toast(err.message);
         }
@@ -376,7 +475,7 @@ export function createChatHost(opts) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'danger';
-    del.textContent = '删除';
+    del.textContent = S.del;
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
       closeMenus();
@@ -446,7 +545,7 @@ export function createChatHost(opts) {
       if (needDaySep(prevTs, m.createdAt)) {
         const sep = document.createElement('div');
         sep.className = 'day-sep';
-        sep.textContent = dayLabel(m.createdAt);
+        sep.textContent = dayLabel(m.createdAt, S);
         list.appendChild(sep);
       }
       prevTs = m.createdAt;
@@ -459,9 +558,9 @@ export function createChatHost(opts) {
       const end = document.createElement('div');
       end.className = 'chat-ended';
       const title = document.createElement('span');
-      title.textContent = '本次会话已结束';
+      title.textContent = S.endedTitle;
       const tip = document.createElement('small');
-      tip.textContent = role === 'visitor' ? '直接发消息即可重新开始' : '对方再发消息会自动重新开始';
+      tip.textContent = role === 'visitor' ? S.endedVisitor : S.endedAgent;
       end.append(title, tip);
       list.appendChild(end);
     }
@@ -497,7 +596,11 @@ export function createChatHost(opts) {
     for (const m of items) {
       const idx = messages.findIndex((x) => x.id === m.id);
       if (idx >= 0) {
-        if (messages[idx].updatedAt !== m.updatedAt || messages[idx].readAt !== m.readAt) {
+        if (
+          messages[idx].updatedAt !== m.updatedAt ||
+          messages[idx].readAt !== m.readAt ||
+          messages[idx].bodyTr !== m.bodyTr
+        ) {
           messages[idx] = m;
           changed = true;
         }
@@ -684,12 +787,12 @@ export function createChatHost(opts) {
     fileInput.value = '';
     if (!file || !convId) return;
     if (!file.type.startsWith('image/')) {
-      toast('请选择图片文件');
+      toast(S.chooseImage);
       return;
     }
     pickBtn.disabled = true;
     const oldTitle = pickBtn.title;
-    pickBtn.title = '上传中…';
+    pickBtn.title = S.uploading;
     try {
       const up = await upload(file);
       const res = await api('/api/messages', {

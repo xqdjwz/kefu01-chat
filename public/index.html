@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE -->
+<!-- SPDX-License-Identifier: MIT | 详见 LICENSE -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -18,50 +18,46 @@
         </svg>
       </div>
       <div class="chat-head-titles">
-        <div class="chat-head-title" id="shop-name">在线客服</div>
+        <div class="chat-head-title" id="shop-name" data-i18n="shopDefault">在线客服</div>
         <div class="chat-head-sub">
           <span class="status-dot" aria-hidden="true"></span>
-          <span>在线 · 留言后客服会尽快回复</span>
+          <span data-i18n="headSub">在线 · 留言后客服会尽快回复</span>
         </div>
       </div>
-      <button class="head-link" id="contact-open" type="button" hidden>留联系方式</button>
+      <button class="head-link" id="contact-open" type="button" hidden data-i18n="contactOpen">留联系方式</button>
     </header>
 
     <div class="contact-panel" id="contact-panel" hidden>
       <div class="contact-head">
-        <span>留下联系方式，方便我们主动联系您（都可以不填）</span>
-        <button class="contact-close" id="contact-close" type="button" aria-label="收起">✕</button>
+        <span data-i18n="contactHead">留下联系方式，方便我们主动联系您（都可以不填）</span>
+        <button class="contact-close" id="contact-close" type="button" aria-label="收起" data-i18n-aria="close">✕</button>
       </div>
-      <div class="contact-grid">
-        <input class="field-input" id="c-phone" maxlength="20" placeholder="手机号">
-        <input class="field-input" id="c-wechat" maxlength="40" placeholder="微信号">
-        <input class="field-input" id="c-qq" maxlength="20" placeholder="QQ号">
-        <input class="field-input" id="c-email" maxlength="60" placeholder="邮箱">
-      </div>
+      <!-- 字段由脚本按访客语言/后台设置渲染：中文访客=手机/微信/QQ/邮箱；英文访客=Email/WhatsApp/Telegram -->
+      <div class="contact-grid" id="contact-grid"></div>
       <div class="contact-foot">
-        <button class="btn-primary contact-save" id="contact-save" type="button">提交</button>
-        <span class="contact-note">仅用于客服联系，不会外泄</span>
+        <button class="btn-primary contact-save" id="contact-save" type="button" data-i18n="submit">提交</button>
+        <span class="contact-note" data-i18n="contactNote">仅用于客服联系，不会外泄</span>
       </div>
       <div class="login-error" id="contact-error"></div>
     </div>
 
-    <div class="blocked-banner" id="blocked-banner">本次对话已被客服关闭，暂时无法继续发送消息。</div>
+    <div class="blocked-banner" id="blocked-banner" data-i18n="blockedBanner">本次对话已被客服关闭，暂时无法继续发送消息。</div>
 
     <div id="chat-host" class="chat-host">
       <!-- 首屏骨架：输入框先出来，会话连上后由 chat.js 接管，避免白屏等待 -->
-      <div class="chat-scroll"><div class="chat-list"><div class="chat-empty"><p>正在连接客服…</p></div></div></div>
+      <div class="chat-scroll"><div class="chat-list"><div class="chat-empty"><p data-i18n="connecting">正在连接客服…</p></div></div></div>
       <div class="composer">
         <div class="composer-inner">
-          <button class="icon-btn" type="button" disabled aria-label="发送图片">
+          <button class="icon-btn" type="button" disabled aria-label="发送图片" data-i18n-aria="ariaPick">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5-9 9"/></svg>
           </button>
-          <button class="icon-btn" type="button" disabled aria-label="表情">
+          <button class="icon-btn" type="button" disabled aria-label="表情" data-i18n-aria="ariaEmoji">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
           </button>
           <div class="composer-field">
-            <textarea rows="1" placeholder="正在连接…" disabled aria-label="消息输入框"></textarea>
+            <textarea rows="1" placeholder="正在连接…" disabled aria-label="消息输入框" data-i18n-ph="connectingShort" data-i18n-aria="ariaInput"></textarea>
           </div>
-          <button class="send-btn" type="button" disabled aria-label="发送">
+          <button class="send-btn" type="button" disabled aria-label="发送" data-i18n-aria="ariaSend">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L3 10.5l7 3 3 7z"/></svg>
           </button>
         </div>
@@ -70,13 +66,119 @@
   </div>
 
   <noscript>
-    <div style="padding:24px;text-align:center">请开启浏览器脚本后再使用在线客服。</div>
+    <div style="padding:24px;text-align:center" data-i18n="noscript">请开启浏览器脚本后再使用在线客服。</div>
   </noscript>
 
 <script type="module">
 import { createChatHost } from '/assets/chat.js';
 
 const TOKEN_KEY = 'kefu_visitor_token';
+
+/* ------------------------------ 语言识别 ------------------------------ */
+// 优先级：网址 ?lang=en / ?lang=zh  >  浏览器语言（zh* 用中文，其余一律英文）
+const qs = new URLSearchParams(location.search);
+const qLang = (qs.get('lang') || '').toLowerCase();
+const LANG = qLang
+  ? qLang.startsWith('zh') ? 'zh' : 'en'
+  : (navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-CN';
+
+const I18N = {
+  zh: {
+    title: '在线客服',
+    shopDefault: '在线客服',
+    headSub: '在线 · 留言后客服会尽快回复',
+    contactOpen: '留联系方式',
+    contactHead: '留下联系方式，方便我们主动联系您（都可以不填）',
+    close: '收起',
+    submit: '提交',
+    contactNote: '仅用于客服联系，不会外泄',
+    blockedBanner: '本次对话已被客服关闭，暂时无法继续发送消息。',
+    connecting: '正在连接客服…',
+    connectingShort: '正在连接…',
+    ariaPick: '发送图片', ariaEmoji: '表情', ariaInput: '消息输入框', ariaSend: '发送',
+    noscript: '请开启浏览器脚本后再使用在线客服。',
+    retry: '重新连接',
+    connFail: (s) => `连接失败（${s}）`,
+    connFailPlain: '连接失败',
+    networkFail: '网络连接失败，请稍后重试',
+    gateTitle: '请输入访问口令',
+    gateSub: '本对话仅对特邀访客开放',
+    phGate: '访问口令',
+    gateEnter: '进入对话',
+    verifying: '验证中…',
+    gateEmpty: '请输入访问口令',
+    gateWrong: '访问口令不正确，请重试',
+    gateRate: '口令尝试次数过多，请稍后再试',
+    emptyChat: '您好，有任何问题都可以在这里留言，客服会尽快回复（支持图片和表情）',
+    submitFail: (s) => `提交失败（${s}）`,
+    toastContactSaved: '已收到您的联系方式，客服会尽快联系您',
+    closedPlaceholder: '客服已关闭本次对话',
+    phPhone: '手机号', phWechat: '微信号', phQQ: 'QQ号', phEmail: '邮箱',
+    phWhatsapp: 'WhatsApp', phTelegram: 'Telegram / @username',
+  },
+  en: {
+    title: 'Online Support',
+    shopDefault: 'Online Support',
+    headSub: 'Online · Leave a message and we will reply soon',
+    contactOpen: 'Contact info',
+    contactHead: 'Leave your contact info so we can get back to you (all optional)',
+    close: 'Close',
+    submit: 'Send',
+    contactNote: 'Only used to contact you. Never shared.',
+    blockedBanner: 'This conversation has been closed by support. You cannot send messages right now.',
+    connecting: 'Connecting to support…',
+    connectingShort: 'Connecting…',
+    ariaPick: 'Send image', ariaEmoji: 'Emoji', ariaInput: 'Message', ariaSend: 'Send',
+    noscript: 'Please enable JavaScript to use live chat.',
+    retry: 'Reconnect',
+    connFail: (s) => `Connection failed (${s})`,
+    connFailPlain: 'Connection failed',
+    networkFail: 'Network error. Please try again later.',
+    gateTitle: 'Enter access code',
+    gateSub: 'This chat is for invited visitors only',
+    phGate: 'Access code',
+    gateEnter: 'Start chat',
+    verifying: 'Verifying…',
+    gateEmpty: 'Please enter the access code',
+    gateWrong: 'Incorrect access code. Please try again.',
+    gateRate: 'Too many attempts. Please try again later.',
+    emptyChat: "Hi! Leave a message here and we'll get back to you soon (images and emoji supported).",
+    submitFail: (s) => `Failed to send (${s})`,
+    toastContactSaved: "Thanks! We've received your contact info and will reach out soon.",
+    closedPlaceholder: 'Support has closed this conversation',
+    phPhone: 'Phone', phWechat: 'WeChat ID', phQQ: 'QQ', phEmail: 'Email',
+    phWhatsapp: 'WhatsApp', phTelegram: 'Telegram / @username',
+  },
+};
+const T = (k) => (I18N[LANG][k] !== undefined ? I18N[LANG][k] : I18N.zh[k]);
+
+// 联系方式接口报错：按错误码换成当前语言
+const CONTACT_ERRORS = {
+  empty_contact: () => (LANG === 'en' ? 'Please fill in at least one contact method' : '请至少填写一项联系方式'),
+  invalid_email: () => (LANG === 'en' ? 'Email format looks wrong' : '邮箱格式不太对'),
+  invalid_phone: () => (LANG === 'en' ? 'Phone number format looks wrong' : '手机号格式不太对'),
+  disabled: () => (LANG === 'en' ? 'Contact info is not enabled' : '未开启联系方式收集'),
+  blocked: () => (LANG === 'en' ? 'This conversation has been closed' : '本次对话已被客服关闭'),
+  unauthorized: () => (LANG === 'en' ? 'Session expired, please refresh the page' : '登录已失效，请刷新页面'),
+};
+
+function applyStaticI18n() {
+  document.title = T('title');
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const v = T(el.dataset.i18n);
+    if (typeof v === 'string') el.textContent = v;
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach((el) => {
+    const v = T(el.dataset.i18nPh);
+    if (typeof v === 'string') el.setAttribute('placeholder', v);
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+    const v = T(el.dataset.i18nAria);
+    if (typeof v === 'string') el.setAttribute('aria-label', v);
+  });
+}
+applyStaticI18n();
 
 // 被别的网站用 iframe 嵌入时，浏览器可能禁掉 localStorage，这里做内存兜底
 const memStore = {};
@@ -99,14 +201,46 @@ const store = {
 const host = document.getElementById('chat-host');
 let visitorToken = '';
 let contactEnabled = false;
+let contactKeys = LANG === 'en' ? ['email', 'whatsapp', 'telegram'] : ['phone', 'wechat', 'qq', 'email'];
+
+const FIELD_DEFS = {
+  phone: { ph: 'phPhone', max: 20, type: 'tel', auto: 'tel' },
+  wechat: { ph: 'phWechat', max: 40, type: 'text', auto: 'off' },
+  qq: { ph: 'phQQ', max: 20, type: 'text', auto: 'off' },
+  email: { ph: 'phEmail', max: 120, type: 'email', auto: 'email' },
+  whatsapp: { ph: 'phWhatsapp', max: 60, type: 'text', auto: 'off' },
+  telegram: { ph: 'phTelegram', max: 60, type: 'text', auto: 'off' },
+};
+
+const contactGrid = document.getElementById('contact-grid');
+function renderContactFields(keys) {
+  contactKeys = keys;
+  contactGrid.innerHTML = '';
+  keys.forEach((key) => {
+    const def = FIELD_DEFS[key];
+    if (!def) return;
+    const input = document.createElement('input');
+    input.className = 'field-input';
+    input.id = 'c-' + key;
+    input.maxLength = def.max;
+    input.type = def.type;
+    input.placeholder = T(def.ph);
+    input.autocomplete = def.auto;
+    input.setAttribute('data-key', key);
+    contactGrid.appendChild(input);
+  });
+}
+renderContactFields(contactKeys);
 
 function showError(message) {
   host.innerHTML = `
     <div class="chat-empty">
-      <p>${message}</p>
-      <button class="btn-primary" style="width:auto;padding:8px 18px;margin:14px auto 0" id="retry">重新连接</button>
+      <p></p>
+      <button class="btn-primary" style="width:auto;padding:8px 18px;margin:14px auto 0" id="retry"></button>
     </div>`;
+  host.querySelector('.chat-empty p').textContent = message;
   const btn = host.querySelector('#retry');
+  btn.textContent = T('retry');
   if (btn) btn.addEventListener('click', () => location.reload());
 }
 
@@ -130,13 +264,14 @@ async function createSession(visitCode = '') {
         body: JSON.stringify({
           token: store.get(TOKEN_KEY),
           visitCode,
+          lang: LANG,
           referer: refFromQuery() || document.referrer || location.href,
         }),
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = new Error(data.message || `连接失败（${res.status}）`);
+        const err = new Error(data.message || T('connFail')(res.status));
         err.code = data.error || '';
         err.status = res.status;
         throw err;
@@ -149,7 +284,14 @@ async function createSession(visitCode = '') {
       if (i < 2) await sleep(800 * (i + 1));
     }
   }
-  throw lastError || new Error('连接失败');
+  throw lastError || new Error(T('connFailPlain'));
+}
+
+function gateErrorText(code, fallback) {
+  if (code === 'visit_passcode_wrong') return T('gateWrong');
+  if (code === 'visit_rate_limited') return LANG === 'en' ? T('gateRate') : fallback || T('gateRate');
+  if (code === 'visit_passcode_required') return T('gateEmpty');
+  return fallback || '';
 }
 
 function showGate(message = '') {
@@ -158,33 +300,38 @@ function showGate(message = '') {
       <div class="visit-gate-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 018 0V10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>
       </div>
-      <h2>请输入访问口令</h2>
-      <p>本对话仅对特邀访客开放</p>
-      <input class="field-input" id="visit-code" type="password" maxlength="64" placeholder="访问口令" autocomplete="off" enterkeyhint="go">
-      <button class="btn-primary visit-enter" id="visit-enter" type="button">进入对话</button>
-      <div class="login-error" id="visit-error"${message ? '' : ' style="display:none"'}>${message}</div>
+      <h2></h2>
+      <p></p>
+      <input class="field-input" id="visit-code" type="password" maxlength="64" autocomplete="off" enterkeyhint="go">
+      <button class="btn-primary visit-enter" id="visit-enter" type="button"></button>
+      <div class="login-error" id="visit-error"${message ? '' : ' style="display:none"'}></div>
     </div>`;
+  host.querySelector('h2').textContent = T('gateTitle');
+  host.querySelector('.visit-gate p').textContent = T('gateSub');
   const input = host.querySelector('#visit-code');
   const btn = host.querySelector('#visit-enter');
   const err = host.querySelector('#visit-error');
+  input.placeholder = T('phGate');
+  btn.textContent = T('gateEnter');
+  if (message) err.textContent = message;
   const submit = async () => {
     const code = input.value.trim();
     if (!code) {
-      err.textContent = '请输入访问口令';
+      err.textContent = T('gateEmpty');
       err.style.display = 'block';
       input.focus();
       return;
     }
     btn.disabled = true;
-    btn.textContent = '验证中…';
+    btn.textContent = T('verifying');
     try {
       const data = await createSession(code);
       await onSession(data);
     } catch (e) {
-      err.textContent = e.message || '口令不正确，请重试';
+      err.textContent = gateErrorText(e.code, e.message) || T('gateWrong');
       err.style.display = 'block';
       btn.disabled = false;
-      btn.textContent = '进入对话';
+      btn.textContent = T('gateEnter');
       input.select();
     }
   };
@@ -206,14 +353,18 @@ async function onSession(data) {
   contactEnabled = !!data.contactEnabled;
   document.getElementById('contact-open').hidden = !contactEnabled;
 
+  // 后台可设置「国内 / 外贸 / 自动」三种联系方式表单，这里按会话返回的模式渲染
+  renderContactFields(data.contactMode === 'intl' ? ['email', 'whatsapp', 'telegram'] : data.contactMode === 'cn' ? ['phone', 'wechat', 'qq', 'email'] : contactKeys);
+
   host.innerHTML = '';
   createChatHost({
     root: host,
     role: 'visitor',
     token: data.token,
     convId: data.conv.id,
+    lang: LANG,
     peerAvatarUrl: '/api/avatar/agent',
-    emptyText: '您好，有任何问题都可以在这里留言，客服会尽快回复（支持图片和表情）',
+    emptyText: T('emptyChat'),
   });
 
   if (data.blocked) applyBlockedUI();
@@ -225,10 +376,10 @@ async function boot() {
     await onSession(data);
   } catch (e) {
     if (e && (e.code === 'visit_passcode_required' || e.code === 'visit_passcode_wrong' || e.code === 'visit_rate_limited')) {
-      showGate(e.code === 'visit_passcode_wrong' ? '访问口令不正确，请重试' : e.code === 'visit_rate_limited' ? e.message : '');
+      showGate(gateErrorText(e.code, e.message));
       return;
     }
-    showError(e.message || '网络连接失败，请稍后重试');
+    showError(e.message || T('networkFail'));
   }
 }
 
@@ -245,12 +396,11 @@ document.getElementById('contact-close').addEventListener('click', () => {
 
 document.getElementById('contact-save').addEventListener('click', async () => {
   contactError.style.display = 'none';
-  const payload = {
-    phone: document.getElementById('c-phone').value.trim(),
-    wechat: document.getElementById('c-wechat').value.trim(),
-    qq: document.getElementById('c-qq').value.trim(),
-    email: document.getElementById('c-email').value.trim(),
-  };
+  const payload = { lang: LANG };
+  contactKeys.forEach((key) => {
+    const el = document.getElementById('c-' + key);
+    if (el) payload[key] = el.value.trim();
+  });
   const btn = document.getElementById('contact-save');
   btn.disabled = true;
   try {
@@ -260,14 +410,21 @@ document.getElementById('contact-save').addEventListener('click', async () => {
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `提交失败（${res.status}）`);
+    if (!res.ok) {
+      const mapErr = CONTACT_ERRORS[data.error];
+      const msg = mapErr ? mapErr() : data.message || T('submitFail')(res.status);
+      const err = new Error(msg);
+      err.code = data.error || '';
+      throw err;
+    }
     contactPanel.hidden = true;
-    ['c-phone', 'c-wechat', 'c-qq', 'c-email'].forEach((id) => {
-      document.getElementById(id).value = '';
+    contactKeys.forEach((key) => {
+      const el = document.getElementById('c-' + key);
+      if (el) el.value = '';
     });
     const ok = document.createElement('div');
     ok.className = 'contact-toast';
-    ok.textContent = '已收到您的联系方式，客服会尽快联系您';
+    ok.textContent = T('toastContactSaved');
     document.body.appendChild(ok);
     setTimeout(() => ok.remove(), 2600);
   } catch (e) {
@@ -286,7 +443,7 @@ function applyBlockedUI() {
   const ta = composer.querySelector('textarea');
   if (ta) {
     ta.disabled = true;
-    ta.placeholder = '客服已关闭本次对话';
+    ta.placeholder = T('closedPlaceholder');
   }
   composer.querySelectorAll('button').forEach((b) => {
     b.disabled = true;

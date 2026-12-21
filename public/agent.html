@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE -->
+<!-- SPDX-License-Identifier: MIT | 详见 LICENSE -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -250,12 +250,41 @@
         <div class="switch-row">
           <div>
             <div class="switch-title">允许访客留联系方式</div>
-            <div class="switch-desc">访客端显示「留联系方式」按钮，可填手机号 / 微信 / QQ / 邮箱</div>
+            <div class="switch-desc">访客端显示「留联系方式」按钮，具体填哪些字段由下方「外贸 / 多语言」里的表单设置决定</div>
           </div>
           <label class="switch">
             <input type="checkbox" id="set-contact">
             <span class="switch-track"><span class="switch-thumb"></span></span>
           </label>
+        </div>
+
+        <div class="kw-block">
+          <div class="usage-head"><span>外贸 / 多语言（国际版）</span></div>
+          <div class="kw-tip">访客端会按浏览器语言自动切换：中文浏览器显示中文界面，其他语言显示英文界面；网址后加 ?lang=en 或 ?lang=zh 可强制指定。</div>
+
+          <label class="field-label" for="set-contact-mode" style="margin-top:10px">联系方式表单</label>
+          <select class="field-input" id="set-contact-mode">
+            <option value="auto">自动：中文访客=国内表单，英文访客=外贸表单</option>
+            <option value="cn">国内：手机号 / 微信号 / QQ / 邮箱</option>
+            <option value="intl">外贸：Email / WhatsApp / Telegram</option>
+          </select>
+
+          <label class="field-label" for="set-welcome-en" style="margin-top:12px">英文欢迎语（英文访客使用，留空则用上面的欢迎语）</label>
+          <textarea class="field-input field-textarea" id="set-welcome-en" rows="2" maxlength="500" placeholder="Hi! Welcome! How can we help you today?"></textarea>
+
+          <label class="field-label" for="set-closing-en" style="margin-top:12px">英文结束语（英文访客使用，留空则用上面的结束语）</label>
+          <textarea class="field-input field-textarea" id="set-closing-en" rows="2" maxlength="500" placeholder="This chat has ended. Thanks for contacting us — feel free to message us again anytime!"></textarea>
+
+          <div class="switch-row kw-switch">
+            <div>
+              <div class="switch-title">自动翻译（英 ⇄ 中）</div>
+              <div class="switch-desc" id="translate-hint">开启后：访客的英文消息自动翻成中文给客服看，客服的中文回复自动翻成英文给访客看。需要 wrangler.toml 里保留 [ai] 绑定（Cloudflare Workers AI 有免费额度）。</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="set-translate">
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
         </div>
 
         <div class="kw-block">
@@ -292,7 +321,7 @@
 
         <div class="kw-block">
           <div class="usage-head"><span>消息推送通知（可多选，填几个推几个）</span></div>
-          <div class="kw-tip">客服没开着网页时也能收到提醒。下面 5 个渠道都免费，填哪个就推哪个，可以同时开多个。</div>
+          <div class="kw-tip">客服没开着网页时也能收到提醒。下面 6 个渠道都免费，填哪个就推哪个，可以同时开多个。做外贸建议填 ⑥ Telegram。</div>
           <div class="switch-row kw-switch">
             <div>
               <div class="switch-title">开启推送</div>
@@ -318,6 +347,11 @@
 
           <label class="field-label" for="set-bark" style="margin-top:10px">⑤ Bark（iPhone 通知）</label>
           <input class="field-input" id="set-bark" maxlength="300" placeholder="https://api.day.app/你的Key">
+
+          <label class="field-label" for="set-tg-token" style="margin-top:10px">⑥ Telegram 机器人（外贸推荐）</label>
+          <input class="field-input" id="set-tg-token" maxlength="120" placeholder="BotFather 给的 Token，例如 123456789:AAHxxxxxxxxxxxxxxxx">
+          <label class="field-label" for="set-tg-chat" style="margin-top:10px">Telegram Chat ID（你的数字 ID 或 @频道名）</label>
+          <input class="field-input" id="set-tg-chat" maxlength="64" placeholder="例如 123456789（可搜 @userinfobot 获取自己的 ID）">
 
           <div class="usage-note">同一个会话 5 秒内最多推一条，避免刷屏。推送失败不影响聊天。钉钉/企业微信机器人记得在群里把"自定义关键词"或"加签"设置成不限制，否则会拒收。</div>
         </div>
@@ -797,6 +831,8 @@ function renderGeo(c) {
       ct.wechat && '微信 ' + ct.wechat,
       ct.qq && 'QQ ' + ct.qq,
       ct.email && '邮箱 ' + ct.email,
+      ct.whatsapp && 'WhatsApp ' + ct.whatsapp,
+      ct.telegram && 'Telegram ' + ct.telegram,
     ].filter(Boolean);
     if (arr.length) bits.push(`联系：${arr.join(' / ')}`);
   }
@@ -1183,6 +1219,15 @@ settingsBtn.addEventListener('click', async () => {
     document.getElementById('set-online').checked = !!s.agentOnline;
     document.getElementById('set-sound').checked = !!s.soundEnabled;
     document.getElementById('set-contact').checked = !!s.contactEnabled;
+    document.getElementById('set-contact-mode').value = s.contactMode || 'auto';
+    document.getElementById('set-welcome-en').value = s.welcomeTextEn || '';
+    document.getElementById('set-closing-en').value = s.closingTextEn || '';
+    document.getElementById('set-translate').checked = !!s.translateEnabled;
+    document.getElementById('translate-hint').textContent = s.aiAvailable
+      ? '开启后：访客的英文消息自动翻成中文给客服看，客服的中文回复自动翻成英文给访客看。当前已检测到 Workers AI 绑定，可直接开启。'
+      : '开启后：访客的英文消息自动翻成中文给客服看，客服的中文回复自动翻成英文给访客看。当前未检测到 Workers AI 绑定：请在 wrangler.toml 保留 [ai] 配置并重新部署。';
+    document.getElementById('set-tg-token').value = s.telegramBotToken || '';
+    document.getElementById('set-tg-chat').value = s.telegramChatId || '';
     document.getElementById('set-autoreply').checked = !!s.autoReplyEnabled;
     document.getElementById('set-autoreply-offline').checked = !!s.offlineReplyEnabled;
     document.getElementById('set-keywords').value = rulesToText(s.keywords);
@@ -1223,6 +1268,12 @@ document.getElementById('settings-save').addEventListener('click', async () => {
     agentOnline: document.getElementById('set-online').checked,
     soundEnabled: document.getElementById('set-sound').checked,
     contactEnabled: document.getElementById('set-contact').checked,
+    contactMode: document.getElementById('set-contact-mode').value,
+    welcomeTextEn: document.getElementById('set-welcome-en').value,
+    closingTextEn: document.getElementById('set-closing-en').value,
+    translateEnabled: document.getElementById('set-translate').checked,
+    telegramBotToken: document.getElementById('set-tg-token').value.trim(),
+    telegramChatId: document.getElementById('set-tg-chat').value.trim(),
     autoReplyEnabled: document.getElementById('set-autoreply').checked,
     offlineReplyEnabled: document.getElementById('set-autoreply-offline').checked,
     keywords: document.getElementById('set-keywords').value,

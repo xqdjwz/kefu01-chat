@@ -1,16 +1,17 @@
 {
   "name": "cf-kefu-chat",
-  "version": "3.6.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "在线客服聊天系统 · Cloudflare Workers + D1 + R2",
+  "description": "在线客服聊天系统 · Cloudflare Workers + D1 + R2 · 国际版（中英双语/外贸联系/自动翻译）",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "db:migrate:local": "wrangler d1 migrations apply cf_kefu --local",
-    "db:migrate:remote": "wrangler d1 migrations apply cf_kefu --remote",
+    "db:migrate:local": "wrangler d1 migrations apply kefu01_db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply kefu01_db --remote",
     "logs": "wrangler tail"
   },
   "devDependencies": {
     "wrangler": "^4.20.0"
-  }
+  },
+  "license": "MIT"
 }

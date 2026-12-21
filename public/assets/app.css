@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE */
+/* SPDX-License-Identifier: MIT | 详见 LICENSE */
 /* ============================================================
    在线客服聊天 · 共用样式
    ============================================================ */
@@ -1756,4 +1756,37 @@ html.booting-agent #login-view {
   font-size: 14px;
   letter-spacing: 0.04em;
   color: #b9c0c9;
+}
+
+/* v4.0 自动翻译：消息下方「查看原文 / 查看译文」小按钮 */
+.tr-toggle {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ff4a1f;
+  cursor: pointer;
+  opacity: 0.85;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tr-toggle:hover {
+  opacity: 1;
+}
+.msg.me .tr-toggle {
+  margin-left: auto;
+}
+.msg-main .bubble[data-translated="1"] {
+  border-left: 2px solid rgba(255, 74, 31, 0.35);
+}
+
+/* v4.0 国际版：设置面板里的下拉框与输入框风格保持一致 */
+select.field-input {
+  background: #fff;
+  color: inherit;
+  font-family: inherit;
+  line-height: 1.4;
 }
