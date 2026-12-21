@@ -863,6 +863,162 @@ function renderGeo(c) {
   box.appendChild(grid);
 }
 
+function showIncomingToast(conv) {
+  const who = conv.name || conv.visitorName || '访客';
+  const text = `新消息 · ${who}：${(conv.preview || '').slice(0, 30)}`;
+  toast(text);
+}
+
+function updateBlockBtn(c) {
+  const btn = document.getElementById('btn-block');
+  if (!btn) return;
+  const blocked = !!(c && c.blocked);
+  btn.hidden = !c;
+  btn.textContent = blocked ? '撤销拉黑' : '拉黑';
+  btn.classList.toggle('is-off', blocked);
+}
+
+const END_BTN_DEFAULT_TITLE = '给访客发送结束语并结束本次对话';
+
+function updateEndBtn(c) {
+  const btn = document.getElementById('btn-end');
+  if (!btn) return;
+  btn.hidden = !c;
+  if (!c) return;
+  const ended = !!c.endedAt;
+  btn.textContent = ended ? '已结束' : '结束对话';
+  btn.title = ended ? '本次对话已结束，点一下可以重新开启' : END_BTN_DEFAULT_TITLE;
+  btn.classList.toggle('is-off', ended);
+}
+
+document.getElementById('btn-end').addEventListener('click', async () => {
+  if (!activeId) return toast('请先选择会话');
+  const cur = conversations.find((x) => x.id === activeId);
+  const ended = !!(cur && cur.endedAt);
+  if (ended) {
+    try {
+      await api(`/api/conversations/${encodeURIComponent(activeId)}/reopen`, { method: 'POST' });
+      toast('已重新开启本次对话');
+      await loadConversations();
+      if (chat) chat.refresh();
+    } catch (e) {
+      toast(e.message);
+    }
+    return;
+  }
+  if (!confirm('给访客发送结束语，并把本次对话标记为已结束？\n\n访客再发消息会自动重新开始，聊天记录不会丢。')) return;
+  try {
+    const r = await api(`/api/conversations/${encodeURIComponent(activeId)}/end`, { method: 'POST' });
+    toast(r.message ? '已发送结束语，本次对话结束' : '本次对话已结束（结束语未开启）');
+    if (chat) chat.refresh();
+    await loadConversations();
+    const nowCur = conversations.find((x) => x.id === activeId);
+    if (nowCur) {
+      updateEndBtn(nowCur);
+      renderGeo(nowCur);
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+document.getElementById('btn-block').addEventListener('click', async () => {
+  if (!activeId) return toast('请先选择会话');
+  const cur = conversations.find((x) => x.id === activeId);
+  const blocked = !(cur && cur.blocked);
+  if (blocked && !confirm('拉黑后这位访客将无法再发消息，聊天记录保留。确定拉黑？')) return;
+  try {
+    const r = await api(`/api/conversations/${encodeURIComponent(activeId)}/block`, {
+      method: 'POST',
+      body: JSON.stringify({ blocked }),
+    });
+    if (cur) cur.blocked = !!r.blocked;
+    const box = document.getElementById('pane-geo');
+    if (box) box.hidden = true;
+    if (cur) renderGeo(cur);
+    updateBlockBtn(cur);
+    renderList(true);
+    toast(r.blocked ? '已拉黑该访客' : '已撤销拉黑');
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+document.getElementById('btn-conv-delete').addEventListener('click', async () => {
+  if (!activeId) return toast('请先选择会话');
+  const cur = conversations.find((x) => x.id === activeId);
+  const who = (cur && (cur.name || cur.visitorName)) || '该访客';
+  if (!confirm(`确定永久删除与「${who}」的整个会话吗？\n\n聊天记录、图片都会一起删掉，无法恢复。\n想留底的话先点「导出」存一份 CSV。`)) return;
+  try {
+    const res = await fetch(`/api/conversations/${encodeURIComponent(activeId)}`, {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${agentToken}` },
+      body: JSON.stringify({ confirm: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `删除失败（${res.status}）`);
+
+    const gone = activeId;
+    conversations = conversations.filter((x) => x.id !== gone);
+    activeId = null;
+    document.getElementById('conv-count').textContent = String(conversations.length);
+    document.getElementById('agent-chat-host').hidden = true;
+    document.getElementById('pane-geo').hidden = true;
+    paneEmpty.hidden = false;
+    paneName.textContent = '未选择会话';
+    paneSub.textContent = '从左侧选择一个访客会话';
+    document.getElementById('btn-export').hidden = true;
+    document.getElementById('btn-block').hidden = true;
+    document.getElementById('btn-conv-delete').hidden = true;
+    remarkBtn.hidden = true;
+    if (chat) chat.setConv(null);
+    renderList(true);
+    toast(`已删除该会话（${data.messages || 0} 条消息、${data.files || 0} 张图片）`);
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+document.getElementById('btn-export').addEventListener('click', async () => {
+  if (!activeId) return toast('请先选择会话');
+  try {
+    const res = await fetch(`/api/export?conv=${encodeURIComponent(activeId)}`, {
+      headers: { authorization: `Bearer ${agentToken}` },
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      throw new Error(d.message || '导出失败');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `聊天记录-${activeId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('已导出到下载目录');
+  } catch (e) {
+    toast(e.message);
+  }
+});
+
+document.getElementById('online-toggle').addEventListener('click', async () => {
+  const next = !agentOnline;
+  agentOnline = next;
+  updateOnlineLabel();
+  try {
+    await api('/api/settings', { method: 'POST', body: JSON.stringify({ agentOnline: next }) });
+    toast(next ? '已切换为在线' : '已切换为离线，访客关键词会走离线回复');
+  } catch (e) {
+    agentOnline = !next;
+    updateOnlineLabel();
+    toast(e.message);
+  }
+});
+
+
 /* ------------------------------ 备注 ------------------------------ */
 
 const remarkMask = document.getElementById('remark-mask');

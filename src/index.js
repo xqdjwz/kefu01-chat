@@ -471,7 +471,7 @@ async function handleApi(request, env, url, ctx) {
     return json({
       ok: true,
       ts: now(),
-      version: 'v4.3-2026-12-21',
+      version: 'v4.4-2026-12-21',
       features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode', 'bootSplash', 'i18n', 'intlContact', 'autoTranslate', 'telegramPush'],
       ai: !!(env.AI && env.AI.run),
       storage: env.BUCKET ? 'r2+d1' : 'd1',

@@ -364,7 +364,7 @@ Go through these in order; if all pass, the deployment is complete:
 
 | # | Check | How | What you should see |
 | --- | --- | --- | --- |
-| 1 | Health check | Open `https://YOUR-ADDRESS/api/health` | `"version":"v4.3-2026-12-21"` and `"ai":true` |
+| 1 | Health check | Open `https://YOUR-ADDRESS/api/health` | `"version":"v4.4-2026-12-21"` and `"ai":true` |
 | 2 | R2 active | Same response, `"storage"` field | `"r2+d1"` if R2 enabled, otherwise `"d1"` |
 | 3 | Visitor page | Open `/` | Chat box and welcome message appear (not stuck on "Connecting…") |
 | 4 | Agent console | Open `/agent` | Two fields: agent name + passcode |
@@ -440,7 +440,7 @@ Once synced, Cloudflare rebuilds and redeploys automatically. No button to press
 
 - Visitor writes English and the agent bubble shows **Chinese with a small 「查看原文 / 查看译文」 link** → translation is working. The agent console UI itself is always Chinese. Your Chinese reply goes out to an English visitor as English (with "Show original").
 - Visitor writes English and the agent bubble shows **the original English with no 「查看原文」 link** → translation is not running. Check:
-  1. Open `https://YOUR-ADDRESS/api/health`: `"version"` should be `v4.3-2026-12-21` (or newer) and `"ai"` should be `true`.
+  1. Open `https://YOUR-ADDRESS/api/health`: `"version"` should be `v4.4-2026-12-21` (or newer) and `"ai"` should be `true`.
   2. If `"ai": false`, make sure `wrangler.toml` in your fork still has `[ai]` and `binding = "AI"` (not commented out), commit, and wait for the automatic redeploy. Also enable Workers AI once in the Cloudflare dashboard (AI → Workers AI).
   3. In the console open **Settings → Auto translate**, click **测试翻译**. A red message shows the exact reason of the last failure (for example Workers AI not enabled or quota used up).
   4. Make sure the auto-translate switch is ON and saved, then ask the visitor to send a new English message.

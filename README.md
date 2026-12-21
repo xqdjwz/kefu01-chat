@@ -275,7 +275,7 @@ npx wrangler dev      # 本地起服务
 ## ❓ 常见问题
 
 **Q：怎么确认部署的是最新版？**
-浏览器打开 `你的域名/api/health`，返回里有 `"version":"v4.3-2026-12-21"`、`"features"` 包含 `i18n`、`intlContact`、`autoTranslate`、`telegramPush` 就是最新版；如果部署了 `[ai]` 绑定还会显示 `"ai":true`。看不到 `"version"` 或版本号更低，说明 Cloudflare 跑的还是旧代码，检查 fork 里的 `src/index.js`、`public/` 是否为新版（作者更新后在 fork 首页点 **Sync fork**）。
+浏览器打开 `你的域名/api/health`，返回里有 `"version":"v4.4-2026-12-21"`、`"features"` 包含 `i18n`、`intlContact`、`autoTranslate`、`telegramPush` 就是最新版；如果部署了 `[ai]` 绑定还会显示 `"ai":true`。看不到 `"version"` 或版本号更低，说明 Cloudflare 跑的还是旧代码，检查 fork 里的 `src/index.js`、`public/` 是否为新版（作者更新后在 fork 首页点 **Sync fork**）。
 
 **Q：部署完打开是 500，提示"服务暂时不可用"？**
 大概率是 `wrangler.toml` 里的 `database_id` 还是作者的示例值（或填错了）。回你的 fork 改成自己第 1 步复制的 Database ID，等它自动重新部署（或到 Cloudflare 的 Deployments 点 Retry）。
@@ -368,7 +368,7 @@ bucket_name = "kefu01-files"
 - **访客用英文发消息，客服端气泡里显示的是中文** → 这正是翻译成功的样子！中文译文气泡下面会有一个小字按钮「查看原文 / 查看译文」，点一下就能看到访客发来的英文原文。客服直接在下面输入中文回复，英文访客那边会自动收到英文译文（访客端气泡下面有「Show original」）。客服后台界面本身始终是中文的，不会变成英文。
 - **访客用英文发消息，客服端气泡里显示的还是英文、下面也没有「查看原文」按钮** → 这才是翻译没生效。按下面顺序检查（v4.1 起后台「设置 → 自动翻译」下面有「测试翻译」按钮，点一下就能判断）：
 
-1. 打开 `https://你的域名/api/health`，确认两件事：`"version"` 是 `v4.3-2026-12-21`（或更高），以及 `"ai": true`。
+1. 打开 `https://你的域名/api/health`，确认两件事：`"version"` 是 `v4.4-2026-12-21`（或更高），以及 `"ai": true`。
 2. `"ai": false`：说明 Workers AI 没绑定成功。检查你 fork 里的 `wrangler.toml` 是否有这两行（仓库默认就有，别删；前面不能有 `#`）：
    ```toml
    [ai]
