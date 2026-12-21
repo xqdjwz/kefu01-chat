@@ -7,6 +7,12 @@
 <title>客服工作台</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css">
+<script>
+  // 有登录态时，首帧就隐藏登录卡片，避免刷新时先闪一下「口令页」
+  try {
+    if (localStorage.getItem('kefu_agent_token')) document.documentElement.classList.add('booting-agent');
+  } catch (e) {}
+</script>
 </head>
 <body class="page-agent">
 
@@ -29,6 +35,16 @@
       </form>
       <div class="login-error" id="login-error"></div>
     </div>
+  </div>
+
+  <!-- ===== 正在恢复登录态 ===== -->
+  <div class="boot-view" id="boot-view" aria-live="polite">
+    <div class="mark-lg" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 11.5a8.4 8.4 0 01-9 8.4 9 9 0 01-3.8-.9L3 20l1.1-3.3A8.4 8.4 0 0112 3.1a8.4 8.4 0 019 8.4z"/>
+      </svg>
+    </div>
+    <div class="boot-text">正在进入工作台…</div>
   </div>
 
   <!-- ===== 工作台 ===== -->
@@ -1347,18 +1363,25 @@ const savedName = localStorage.getItem(NAME_KEY) || '';
 if (savedToken) {
   agentToken = savedToken;
   agentName = savedName || '客服';
-  // 用已保存的 token 直接进工作台；token 失效会在拉列表时报未登录，自动回登录页
-  fetch('/api/me', { headers: { authorization: `Bearer ${savedToken}` } })
+  // 校验期间显示「正在进入工作台…」，不要先闪登录框
+  document.documentElement.classList.add('booting-agent');
+  // 用已保存的 token 直接进工作台；token 失效会回登录页
+  const bootOpts = { headers: { authorization: `Bearer ${savedToken}` }, cache: 'no-store' };
+  if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) bootOpts.signal = AbortSignal.timeout(15000);
+  fetch('/api/me', bootOpts)
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error('expired'))))
     .then((me) => {
       agentName = me.name || agentName;
+      document.documentElement.classList.remove('booting-agent');
       enterApp(me);
     })
     .catch(() => {
+      document.documentElement.classList.remove('booting-agent');
       localStorage.removeItem(TOKEN_KEY);
       tokenInput.focus();
     });
 } else {
+  document.documentElement.classList.remove('booting-agent');
   tokenInput.focus();
 }
 </script>
