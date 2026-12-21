@@ -64,8 +64,7 @@
 | Cloudflare 账号 | 免费注册：`dash.cloudflare.com`，邮箱验证一下即可 |
 | 浏览器 | Chrome / Edge 都行 |
 | 一张能接收验证码的卡（仅 R2 可能需要） | 见第 6 节；**不想绑卡也能部署**，只是图片存 D1、单张限制更小 |
-| 没有GitHub的话 |  https://shop.xqdj.site/product/github-du-xiang-cheng-pin-zhang-hao |
-| 开通R2推荐海外卡绑定 | https://shop.xqdj.site/product/cloudflare-r2-cun-chu-tong-kai-tong |
+| GitHub｜R2开通｜海外卡 |  https://shop.xqdj.de/ |
 
 **不需要**：服务器、域名（可选）、Node.js、命令行、Docker、R2 API 密钥。
 
