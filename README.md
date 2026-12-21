@@ -111,8 +111,7 @@
 1. 一个 Cloudflare 账号（免费注册，不要信用卡）
 2. 一个 GitHub 账号（免费）
 3. 电脑浏览器（Chrome / Edge 都行）
-4. 没有GitHub的话，这里获取 https://shop.xqdj.site/product/github-du-xiang-cheng-pin-zhang-hao
-5. 推荐开通R2，不开通也能部署，这里获取 https://shop.xqdj.site/product/cloudflare-r2-cun-chu-tong-kai-tong
+4. GitHub｜R2｜海外卡，自己注册或这里获取 https://shop.xqdj.de/
 
 D1 数据库、Workers、Workers AI 都在免费额度里，不用买服务器、不用买数据库。
 
