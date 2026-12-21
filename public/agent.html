@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -175,6 +176,24 @@
           <input class="field-input" id="set-closing-auto" type="number" min="0" max="1440" step="1" value="0">
         </div>
         <div class="avatar-hint" style="margin:2px 0 4px">访客至少发过一条消息后，超过设定时间没有新消息，就自动发结束语并标记结束；访客再发消息会自动重新开始。</div>
+
+        <div class="switch-row" style="margin-top:16px">
+          <div>
+            <div class="switch-title">访客访问口令</div>
+            <div class="switch-desc">开启后，新访客必须先输入口令才能进入对话，避免陌生人刷出无用会话</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="set-visit-enabled">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </label>
+        </div>
+
+        <label class="field-label" for="set-visit-code">设置 / 修改访问口令（留空表示不改）</label>
+        <input class="field-input" id="set-visit-code" type="password" maxlength="64" placeholder="至少 4 位，开启后告诉访客这个口令" autocomplete="new-password">
+        <div style="display:flex;align-items:center;gap:10px;margin:4px 0 2px">
+          <div class="avatar-hint" id="visit-code-hint" style="margin:0"></div>
+          <button class="btn-ghost" id="clear-visit-code" type="button" hidden>清除访问口令</button>
+        </div>
 
         <label class="field-label" for="set-passcode" style="margin-top:14px">修改口令（留空表示不改）</label>
         <input class="field-input" id="set-passcode" type="password" placeholder="至少 4 位" autocomplete="new-password">
@@ -1136,6 +1155,12 @@ settingsBtn.addEventListener('click', async () => {
     document.getElementById('set-merge-window').value = String(
       Number.isFinite(s.mergeWindowHours) ? s.mergeWindowHours : 24
     );
+    document.getElementById('set-visit-enabled').checked = !!s.visitPasscodeEnabled;
+    document.getElementById('set-visit-code').value = '';
+    document.getElementById('visit-code-hint').textContent = s.visitPasscodeSet
+      ? '已设置访问口令' + (s.visitPasscodeEnabled ? '（已开启）' : '（当前未开启）')
+      : '尚未设置访问口令';
+    document.getElementById('clear-visit-code').hidden = !s.visitPasscodeSet;
     document.getElementById('set-passcode').value = '';
     agentAvatarUrl = s.agentAvatarUrl || '';
     renderAvatarPreview();
@@ -1177,6 +1202,7 @@ document.getElementById('settings-save').addEventListener('click', async () => {
     closingAutoMinutes: Math.floor(Number(document.getElementById('set-closing-auto').value || 0)),
     mergeSameIp: document.getElementById('set-merge-ip').checked,
     mergeWindowHours: Math.floor(Number(document.getElementById('set-merge-window').value || 0)),
+    visitPasscodeEnabled: document.getElementById('set-visit-enabled').checked,
     autoCleanDays: Math.floor(Number(document.getElementById('set-clean-days').value || 0)),
     agentOnline: document.getElementById('set-online').checked,
     soundEnabled: document.getElementById('set-sound').checked,
@@ -1193,6 +1219,20 @@ document.getElementById('settings-save').addEventListener('click', async () => {
     barkUrl: document.getElementById('set-bark').value.trim(),
     soundRepeat: Math.floor(Number(document.getElementById('set-sound-repeat').value || 3)),
   };
+  const newVisitCode = document.getElementById('set-visit-code').value.trim();
+  if (newVisitCode) {
+    if (newVisitCode.length < 4) {
+      settingsError.textContent = '访问口令至少 4 位';
+      settingsError.style.display = 'block';
+      return;
+    }
+    payload.newVisitPasscode = newVisitCode;
+  }
+  if (payload.visitPasscodeEnabled && !newVisitCode && !(settingsCache && settingsCache.visitPasscodeSet)) {
+    settingsError.textContent = '开启前请先设置一个访问口令（至少 4 位）';
+    settingsError.style.display = 'block';
+    return;
+  }
   const newPasscode = document.getElementById('set-passcode').value.trim();
   if (newPasscode) {
     if (newPasscode.length < 4) {
@@ -1216,11 +1256,35 @@ document.getElementById('settings-save').addEventListener('click', async () => {
     document.getElementById('sound-clear').hidden = !soundUrl;
     updateOnlineLabel();
     document.getElementById('sidebar-title').textContent = data.shopName || '客服工作台';
+    settingsCache = data;
+    document.getElementById('set-visit-code').value = '';
+    document.getElementById('visit-code-hint').textContent = data.visitPasscodeSet
+      ? '已设置访问口令' + (data.visitPasscodeEnabled ? '（已开启）' : '（当前未开启）')
+      : '尚未设置访问口令';
+    document.getElementById('clear-visit-code').hidden = !data.visitPasscodeSet;
     settingsMask.hidden = true;
     toast('设置已保存');
   } catch (e) {
     settingsError.textContent = e.message;
     settingsError.style.display = 'block';
+  }
+});
+
+document.getElementById('clear-visit-code').addEventListener('click', async () => {
+  if (!confirm('清除访问口令？清除后访客无需口令即可直接进入对话。')) return;
+  try {
+    const data = await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({ clearVisitPasscode: true, visitPasscodeEnabled: false }),
+    });
+    settingsCache = data;
+    document.getElementById('set-visit-enabled').checked = false;
+    document.getElementById('set-visit-code').value = '';
+    document.getElementById('visit-code-hint').textContent = '尚未设置访问口令';
+    document.getElementById('clear-visit-code').hidden = true;
+    toast('已清除访问口令');
+  } catch (e) {
+    toast(e.message);
   }
 });
 

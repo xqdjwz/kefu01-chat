@@ -1,3 +1,7 @@
+/**
+ * SPDX-License-Identifier: Apache-2.0
+ * 版权与许可详情见项目根目录 LICENSE、NOTICE。
+ */
 /*!
  * 在线客服悬浮窗嵌入脚本
  * 用法：

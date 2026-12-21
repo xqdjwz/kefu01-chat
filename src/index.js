@@ -1,4 +1,8 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * 版权与许可详情见项目根目录 LICENSE、NOTICE。
+ */
+/**
  * 在线客服聊天 · Cloudflare Workers + D1（图片可选 R2）
  *
  * 设计要点：
@@ -85,6 +89,8 @@ const baseSettings = (env) => ({
   closing_auto_minutes: '0',
   merge_same_ip: '1',
   merge_window_hours: '24',
+  visit_passcode_enabled: '0',
+  visit_passcode_hash: '',
   passcode_hash: '',
   auto_clean_days: '0',
   last_clean_at: '0',
@@ -228,19 +234,42 @@ const ALTERS = [
   'ALTER TABLE messages ADD COLUMN auto_reply INTEGER NOT NULL DEFAULT 0',
 ];
 
+// 改动了 DDL（TABLES / ALTERS / LATE_INDEXES）就把版本号加一，老库会自动补一遍
+const SCHEMA_VERSION = 'v3.5-schema-1';
+
 async function ensureSchema(env) {
   if (schemaReady) return;
   const db = env.DB;
   if (!db) throw new Error('D1 未绑定：请在 wrangler.toml 的 [[d1_databases]] 里填好 database_id');
 
-  for (const sql of TABLES) {
+  // 快速路径：库已经初始化过，只花 1 次查询。
+  // 以前每次冷启动都要跑 40 多条串行 DDL，第一次打开页面会明显卡顿。
+  try {
+    const row = await db.prepare("SELECT value FROM settings WHERE key = '__schema_version'").first();
+    if (row && row.value === SCHEMA_VERSION) {
+      schemaReady = true;
+      return;
+    }
+  } catch {
+    /* settings 表还不存在，走下面完整初始化 */
+  }
+
+  if (typeof db.exec === 'function') {
     try {
-      await db.prepare(sql).run();
+      await db.exec(TABLES.join(';\n'));
     } catch (e) {
-      // "already exists" 之类的报错直接忽略
-      console.warn('schema:', String(e && e.message));
+      console.warn('schema tables:', String(e && e.message));
+    }
+  } else {
+    for (const sql of TABLES) {
+      try {
+        await db.prepare(sql).run();
+      } catch (e) {
+        console.warn('schema:', String(e && e.message));
+      }
     }
   }
+
   for (const sql of ALTERS) {
     try {
       await db.prepare(sql).run();
@@ -255,13 +284,23 @@ async function ensureSchema(env) {
       console.warn('late index:', String(e && e.message));
     }
   }
-  for (const [key, value] of Object.entries(baseSettings(env))) {
-    try {
-      await db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(key, value).run();
-    } catch (e) {
-      console.warn('seed settings:', String(e && e.message));
-    }
+
+  // 默认设置 + 版本标记一次批量写完（1 次往返）
+  const seed = Object.entries(baseSettings(env)).map(([key, value]) =>
+    db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').bind(key, value)
+  );
+  seed.push(
+    db
+      .prepare("INSERT INTO settings (key, value) VALUES ('__schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(SCHEMA_VERSION)
+  );
+  try {
+    if (typeof db.batch === 'function') await db.batch(seed);
+    else for (const st of seed) await st.run();
+  } catch (e) {
+    console.warn('seed settings:', String(e && e.message));
   }
+
   schemaReady = true;
 }
 
@@ -408,8 +447,8 @@ async function handleApi(request, env, url, ctx) {
     return json({
       ok: true,
       ts: now(),
-      version: 'v3.4-2026-11-25',
-      features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp'],
+      version: 'v3.5-2026-12-21',
+      features: ['avatar', 'geo', 'autoReply', 'sound', 'customSound', 'contact', 'pushMulti', 'export', 'embed', 'closing', 'mergeIp', 'visitPasscode'],
       storage: env.BUCKET ? 'r2+d1' : 'd1',
     });
   }
@@ -564,6 +603,8 @@ async function handleGetSettings(request, env) {
     closingAutoMinutes: Number(s.closing_auto_minutes) || 0,
     mergeSameIp: s.merge_same_ip === '1',
     mergeWindowHours: Number(s.merge_window_hours) || 0,
+    visitPasscodeEnabled: s.visit_passcode_enabled === '1' && !!s.visit_passcode_hash,
+    visitPasscodeSet: !!s.visit_passcode_hash,
     passcodeSet: !!s.passcode_hash,
     recallWindow: Number(env.RECALL_WINDOW_SEC || 120),
     imageStorage: env.BUCKET ? 'R2 + D1' : 'D1',
@@ -616,6 +657,14 @@ async function handleSaveSettings(request, env) {
     if (!Number.isFinite(n) || n < 0 || n > 720) return fail('同 IP 合并时间窗口需在 0～720 小时之间', 400, 'bad_range');
     patch.merge_window_hours = String(n);
   }
+  if (body.visitPasscodeEnabled !== undefined) patch.visit_passcode_enabled = body.visitPasscodeEnabled ? '1' : '0';
+  if (body.newVisitPasscode !== undefined && String(body.newVisitPasscode).trim()) {
+    const v = String(body.newVisitPasscode).trim();
+    if (v.length < 4) return fail('访问口令至少 4 位', 400, 'weak_visit_passcode');
+    if (v.length > 64) return fail('访问口令太长', 400, 'visit_passcode_too_long');
+    patch.visit_passcode_hash = await sha256('visit:' + v);
+  }
+  if (body.clearVisitPasscode) patch.visit_passcode_hash = '';
   if (body.newPasscode !== undefined && String(body.newPasscode).trim()) {    const v = String(body.newPasscode).trim();
     if (v.length < 4) return fail('新口令至少 4 位', 400, 'weak_passcode');
     patch.passcode_hash = await sha256(v);
@@ -716,6 +765,8 @@ async function handleSaveSettings(request, env) {
     closingAutoMinutes: Number(s.closing_auto_minutes) || 0,
     mergeSameIp: s.merge_same_ip === '1',
     mergeWindowHours: Number(s.merge_window_hours) || 0,
+    visitPasscodeEnabled: s.visit_passcode_enabled === '1' && !!s.visit_passcode_hash,
+    visitPasscodeSet: !!s.visit_passcode_hash,
     autoCleanDays: Number(s.auto_clean_days) || 0,
     agentOnline: s.agent_online === '1',
     autoReplyEnabled: s.auto_reply_enabled === '1',
@@ -1046,6 +1097,34 @@ function sessionPayload(conv, token, s, shop) {
   };
 }
 
+// 访问口令错误次数限制（内存级，够防暴力猜；isolate 重启后归零）
+const visitFails = new Map();
+const VISIT_FAIL_WINDOW = 10 * 60 * 1000;
+const VISIT_FAIL_MAX = 10;
+
+function visitBlocked(ip) {
+  const key = ip || 'unknown';
+  const rec = visitFails.get(key);
+  if (!rec) return false;
+  if (now() - rec.at > VISIT_FAIL_WINDOW) {
+    visitFails.delete(key);
+    return false;
+  }
+  return rec.n >= VISIT_FAIL_MAX;
+}
+
+function noteVisitFail(ip) {
+  const key = ip || 'unknown';
+  if (visitFails.size > 5000) visitFails.clear();
+  const rec = visitFails.get(key);
+  if (!rec || now() - rec.at > VISIT_FAIL_WINDOW) visitFails.set(key, { n: 1, at: now() });
+  else rec.n += 1;
+}
+
+function noteVisitOk(ip) {
+  visitFails.delete(ip || 'unknown');
+}
+
 async function handleSession(request, env) {
   const body = await safeBody(request);
   const token = typeof body.token === 'string' ? body.token.trim() : '';
@@ -1063,6 +1142,21 @@ async function handleSession(request, env) {
       if (link) conv = await env.DB.prepare('SELECT * FROM conversations WHERE id = ?').bind(link.conv_id).first();
     }
   }
+
+  // 前台访问口令：开启后，没有有效 token 的新访客必须输入口令，否则不建会话。
+  // 已经进过对话的老访客（token 命中）不受影响。
+  if (!conv && s.visit_passcode_enabled === '1' && s.visit_passcode_hash) {
+    if (visitBlocked(geo.ip)) return fail('口令尝试次数过多，请稍后再试', 429, 'visit_rate_limited');
+    const code = String(body.visitCode || '').trim();
+    if (!code) return fail('请输入访问口令', 403, 'visit_passcode_required');
+    const hash = await sha256('visit:' + code);
+    if (hash !== s.visit_passcode_hash) {
+      noteVisitFail(geo.ip);
+      return fail('访问口令不正确', 403, 'visit_passcode_wrong');
+    }
+    noteVisitOk(geo.ip);
+  }
+
   if (conv) {
     await touchConv(env, conv, geo, name);
     await linkToken(env, token, conv.id);

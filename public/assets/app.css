@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE */
 /* ============================================================
    在线客服聊天 · 共用样式
    ============================================================ */
@@ -1665,4 +1666,57 @@ img {
 .agent-pane-head .pane-end.is-off {
   color: #6b7280;
   background: #f3f4f6;
+}
+
+/* ============================ 访客访问口令 ============================ */
+.visit-gate {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px 22px calc(28px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+.visit-gate-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: rgba(239, 83, 43, 0.1);
+  margin-bottom: 2px;
+}
+.visit-gate-icon svg {
+  width: 28px;
+  height: 28px;
+}
+.visit-gate h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.visit-gate p {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  color: var(--ink-3);
+}
+.visit-gate .field-input {
+  width: 100%;
+  max-width: 320px;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+.visit-gate .visit-enter {
+  width: 100%;
+  max-width: 320px;
+  margin-top: 2px;
+  padding: 11px 18px;
+}
+.visit-gate .login-error {
+  max-width: 320px;
+  margin: 0;
 }

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 | 详见 LICENSE、NOTICE -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -47,7 +48,24 @@
     <div class="blocked-banner" id="blocked-banner">本次对话已被客服关闭，暂时无法继续发送消息。</div>
 
     <div id="chat-host" class="chat-host">
-      <div class="chat-empty"><p>正在连接客服…</p></div>
+      <!-- 首屏骨架：输入框先出来，会话连上后由 chat.js 接管，避免白屏等待 -->
+      <div class="chat-scroll"><div class="chat-list"><div class="chat-empty"><p>正在连接客服…</p></div></div></div>
+      <div class="composer">
+        <div class="composer-inner">
+          <button class="icon-btn" type="button" disabled aria-label="发送图片">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5-9 9"/></svg>
+          </button>
+          <button class="icon-btn" type="button" disabled aria-label="表情">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <div class="composer-field">
+            <textarea rows="1" placeholder="正在连接…" disabled aria-label="消息输入框"></textarea>
+          </div>
+          <button class="send-btn" type="button" disabled aria-label="发送">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L3 10.5l7 3 3 7z"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -102,7 +120,7 @@ function refFromQuery() {
   }
 }
 
-async function createSession() {
+async function createSession(visitCode = '') {
   let lastError = null;
   for (let i = 0; i < 3; i++) {
     try {
@@ -111,43 +129,105 @@ async function createSession() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           token: store.get(TOKEN_KEY),
+          visitCode,
           referer: refFromQuery() || document.referrer || location.href,
         }),
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || `连接失败（${res.status}）`);
+      if (!res.ok) {
+        const err = new Error(data.message || `连接失败（${res.status}）`);
+        err.code = data.error || '';
+        err.status = res.status;
+        throw err;
+      }
       return data;
     } catch (e) {
       lastError = e;
+      // 口令问题不用重试，直接把错误抛给上层
+      if (e && (e.status === 403 || e.status === 429)) throw e;
       if (i < 2) await sleep(800 * (i + 1));
     }
   }
   throw lastError || new Error('连接失败');
 }
 
+function showGate(message = '') {
+  host.innerHTML = `
+    <div class="visit-gate">
+      <div class="visit-gate-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 018 0V10"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>
+      </div>
+      <h2>请输入访问口令</h2>
+      <p>本对话仅对特邀访客开放</p>
+      <input class="field-input" id="visit-code" type="password" maxlength="64" placeholder="访问口令" autocomplete="off" enterkeyhint="go">
+      <button class="btn-primary visit-enter" id="visit-enter" type="button">进入对话</button>
+      <div class="login-error" id="visit-error"${message ? '' : ' style="display:none"'}>${message}</div>
+    </div>`;
+  const input = host.querySelector('#visit-code');
+  const btn = host.querySelector('#visit-enter');
+  const err = host.querySelector('#visit-error');
+  const submit = async () => {
+    const code = input.value.trim();
+    if (!code) {
+      err.textContent = '请输入访问口令';
+      err.style.display = 'block';
+      input.focus();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = '验证中…';
+    try {
+      const data = await createSession(code);
+      await onSession(data);
+    } catch (e) {
+      err.textContent = e.message || '口令不正确，请重试';
+      err.style.display = 'block';
+      btn.disabled = false;
+      btn.textContent = '进入对话';
+      input.select();
+    }
+  };
+  btn.addEventListener('click', submit);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submit();
+    }
+  });
+  input.focus();
+}
+
+async function onSession(data) {
+  store.set(TOKEN_KEY, data.token);
+  if (data.shop) document.getElementById('shop-name').textContent = data.shop;
+
+  visitorToken = data.token;
+  contactEnabled = !!data.contactEnabled;
+  document.getElementById('contact-open').hidden = !contactEnabled;
+
+  host.innerHTML = '';
+  createChatHost({
+    root: host,
+    role: 'visitor',
+    token: data.token,
+    convId: data.conv.id,
+    peerAvatarUrl: '/api/avatar/agent',
+    emptyText: '您好，有任何问题都可以在这里留言，客服会尽快回复（支持图片和表情）',
+  });
+
+  if (data.blocked) applyBlockedUI();
+}
+
 async function boot() {
   try {
     const data = await createSession();
-    store.set(TOKEN_KEY, data.token);
-    if (data.shop) document.getElementById('shop-name').textContent = data.shop;
-
-    visitorToken = data.token;
-    contactEnabled = !!data.contactEnabled;
-    document.getElementById('contact-open').hidden = !contactEnabled;
-
-    host.innerHTML = '';
-    createChatHost({
-      root: host,
-      role: 'visitor',
-      token: data.token,
-      convId: data.conv.id,
-      peerAvatarUrl: '/api/avatar/agent',
-      emptyText: '您好，有任何问题都可以在这里留言，客服会尽快回复（支持图片和表情）',
-    });
-
-    if (data.blocked) applyBlockedUI();
+    await onSession(data);
   } catch (e) {
+    if (e && (e.code === 'visit_passcode_required' || e.code === 'visit_passcode_wrong' || e.code === 'visit_rate_limited')) {
+      showGate(e.code === 'visit_passcode_wrong' ? '访问口令不正确，请重试' : e.code === 'visit_rate_limited' ? e.message : '');
+      return;
+    }
     showError(e.message || '网络连接失败，请稍后重试');
   }
 }
