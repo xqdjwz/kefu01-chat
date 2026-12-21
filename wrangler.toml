@@ -21,9 +21,9 @@ migrations_dir = "migrations"
 binding = "AI"
 
 # 可选：如果以后想用 R2 存图片，取消下面三行注释即可（代码会自动优先用 R2）
-# [[r2_buckets]]
-# binding = "BUCKET"
-# bucket_name = "kefu01-files"
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "kefu01-files"
 
 [vars]
 SHOP_NAME = "在线客服"
